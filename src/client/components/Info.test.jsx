@@ -2,7 +2,7 @@ import React from 'react'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { Provider } from 'react-redux'
-import { configureStore } from '@reduxjs/toolkit'
+import { makeFakeSocket, makeTestStore } from '../test-utils.js'
 import { Gamemode, Mode, Status } from '../../common/enums.js'
 import { BUFFER, WIDTH } from '../../common/constants.js'
 
@@ -11,9 +11,6 @@ vi.mock('./Pieces.jsx', () => ({
 }))
 
 const mockEmit = vi.fn()
-vi.mock('../socket.js', () => ({
-  default: { emit: (...args) => mockEmit(...args), on: vi.fn(), off: vi.fn() },
-}))
 
 vi.mock('react-router-dom', () => ({
   Link: ({ children, to }) => <a href={to}>{children}</a>,
@@ -27,20 +24,24 @@ import { Info } from './Info.jsx'
 
 const makeStore = (overrides = {}) => {
   const defaultBoard = Array.from({ length: (20 + BUFFER) * WIDTH }).fill('')
-  return configureStore({
-    reducer: {
-      game_state: (state = {
+  const socket = makeFakeSocket({ game_start: { success: true } })
+  const answer = socket.emit
+  socket.emit = vi.fn((...args) => {
+    mockEmit(...args)
+    return answer(...args)
+  })
+  return makeTestStore({
+    socket,
+    state: {
+      game_state: {
         room_id: 0, status: 'waiting', mode: Mode.SINGLE,
         owner: { id: 'me', name: 'player' },
         gamemode: Gamemode.NORMAL, level: 0, board: defaultBoard, score: 100,
         ...overrides,
-      }, action) => {
-        if (action.type === 'game_state/setStatus') return { ...state, status: action.payload }
-        return state
       },
-      player: (state = { id: 'me', name: 'player' }) => state,
+      player: { id: 'me', name: 'player' },
     },
-  })
+  }).store
 }
 
 describe('Info component', () => {

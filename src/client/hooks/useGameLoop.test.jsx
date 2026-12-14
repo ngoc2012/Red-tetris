@@ -7,9 +7,6 @@ import { Gamemode, Mode, Status } from '../../common/enums.js'
 import { BUFFER, WIDTH } from '../../common/constants.js'
 
 const mockEmit = vi.fn()
-vi.mock('../socket.js', () => ({
-  default: { emit: (...args) => mockEmit(...args), on: vi.fn(), off: vi.fn() },
-}))
 
 vi.mock('../state/store.js', () => ({
   store: {
@@ -57,6 +54,9 @@ const makeStore = (status = 'waiting') => {
       },
       player: (state = { id: '', name: 'player' }) => state,
     },
+    // stands in for the socket middleware: records what would be sent
+    middleware: (getDefault) => getDefault().concat(() => (next) => (action) =>
+      action.type === 'socket/emit' ? mockEmit(action.event, ...action.args) : next(action)),
   })
 }
 

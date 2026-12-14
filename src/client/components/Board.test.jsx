@@ -2,13 +2,10 @@ import React from 'react'
 import { render, act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Provider } from 'react-redux'
-import { configureStore } from '@reduxjs/toolkit'
+import { makeFakeSocket, makeTestStore } from '../test-utils.js'
 import { BUFFER, WIDTH } from '../../common/constants.js'
 import { Gamemode } from '../../common/enums.js'
 
-vi.mock('../socket.js', () => ({
-  default: { emit: vi.fn() },
-}))
 
 vi.mock('../engine/tetris.js', async (importOriginal) => {
   const actual = await importOriginal()
@@ -28,28 +25,27 @@ vi.mock('../state/streams.js', () => ({
   piece$: () => '',
 }))
 
-import socket from '../socket.js'
 import { board_to_spectrum } from '../engine/tetris.js'
 import { Board } from './Board.jsx'
 
 const LENGTH = 20
 
+let socket
 const makeStore = (boardState = {}) => {
   const defaultBoard = Array.from({ length: (LENGTH + BUFFER) * WIDTH }).fill('')
-  return configureStore({
-    reducer: {
-      game_state: (state = {
+  socket = makeFakeSocket()
+  return makeTestStore({
+    socket,
+    state: {
+      game_state: {
         board: boardState.board ?? defaultBoard,
         gamemode: boardState.gamemode ?? Gamemode.NORMAL,
         status: boardState.status ?? 'playing',
         owner: boardState.owner ?? { id: 'me', name: 'player' },
-      }, action) => {
-        if (action.type === 'game_state/setBoard') return { ...state, board: action.payload }
-        return state
       },
-      player: (state = { id: 'me', name: 'player' }) => state,
+      player: { id: 'me', name: 'player' },
     },
-  })
+  }).store
 }
 
 describe('Board component', () => {

@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 import { pos$, rot$, piece$ } from "../state/streams.js";
 import { board_to_spectrum } from "../engine/tetris.js";
-import { useSelector } from "react-redux";
-import socket from "../socket.js";
+import { useDispatch, useSelector } from "react-redux";
+import { emit } from "../state/socketMiddleware.js";
 import { Grid } from "./Grid.jsx";
 import { useFlyd } from "../hooks/useFlyd.js";
 import { useOwner } from "../hooks/useOwner.js";
@@ -20,6 +20,7 @@ const overlay_for = (status, is_owner, owner_name) => {
 };
 
 export const Board = () => {
+  const dispatch = useDispatch();
   const board = useSelector((state) => state.game_state.board);
   const gamemode = useSelector((state) => state.game_state.gamemode);
   const status = useSelector((state) => state.game_state.status);
@@ -29,8 +30,8 @@ export const Board = () => {
   const { is_owner, owner_name } = useOwner();
 
   useEffect(() => {
-    socket.emit("board_update", board_to_spectrum(board));
-  }, [board]);
+    dispatch(emit("board_update", board_to_spectrum(board)));
+  }, [board, dispatch]);
 
   const overlay = overlay_for(status, is_owner, owner_name);
 

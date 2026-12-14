@@ -9,6 +9,7 @@ const { s, stream } = vi.hoisted(() => {
   return { s, stream }
 })
 const mockDispatch = vi.fn((action) => {
+  if (action.type === 'socket/emit') mockEmit(action.event, ...action.args)
   if (action.type === 'game_state/setBoard') s.board = action.payload
   if (action.type === 'game_state/setStatus') s.status = action.payload
 })
@@ -24,7 +25,6 @@ vi.mock('../state/streams.js', () => ({
   lock_count$: stream('lock'),
   state$: stream('state'),
 }))
-vi.mock('../socket.js', () => ({ default: { emit: (...a) => mockEmit(...a) } }))
 vi.mock('../state/store.js', () => ({
   store: {
     dispatch: (...a) => mockDispatch(...a),

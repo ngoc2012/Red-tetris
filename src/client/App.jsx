@@ -1,20 +1,13 @@
-import { useEffect } from 'react'
-import { useDispatch } from "react-redux";
-import { initSocket } from "./socket.js";
 import { Lobby } from "./pages/Lobby.jsx";
 import { Game } from "./pages/Game.jsx";
 import { History } from "./pages/History.jsx";
 import { Routes, Route } from "react-router-dom";
 import { NotFound } from "./pages/NotFound.jsx";
+import { useHashUrl } from "./hooks/useHashUrl.js";
 
 
 function App() {
-  const dispatch = useDispatch();
-
-  useEffect(() => {
-    initSocket(dispatch);
-  }, [dispatch]);
-
+  useHashUrl();
   return (
     <Routes>
       <Route path='/' element={<Lobby />} />

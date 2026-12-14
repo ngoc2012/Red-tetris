@@ -1,8 +1,8 @@
 import React from 'react'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { Provider } from 'react-redux'
-import { configureStore } from '@reduxjs/toolkit'
+import { makeFakeSocket, makeTestStore } from '../test-utils.js'
 
 const mockNavigate = vi.fn()
 vi.mock('react-router-dom', () => ({
@@ -12,215 +12,147 @@ vi.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate,
 }))
 
-const mockEmit = vi.fn()
-const mockOn = vi.fn()
-const mockOff = vi.fn()
-vi.mock('../socket.js', () => ({
-  default: {
-    emit: (...args) => mockEmit(...args),
-    on: (...args) => mockOn(...args),
-    off: (...args) => mockOff(...args),
-  },
-}))
-
-vi.mock('../state/store', () => ({
-  setName: (v) => ({ type: 'player/setName', payload: v }),
-}))
-
 import { Lobby } from './Lobby.jsx'
+import { serverEvents } from '../state/serverEvents.js'
 
-const makeStore = (name = 'player') => {
-  return configureStore({
-    reducer: {
-      player: (state = { id: '', name }, action) => {
-        if (action.type === 'player/setName') return { ...state, name: action.payload }
-        return state
-      },
-      game_state: (state = {}) => state,
-    },
-  })
+const setup = ({ name = 'player', replies = {} } = {}) => {
+  const socket = makeFakeSocket({ room_list: [], rename: { success: true }, ...replies })
+  const { store } = makeTestStore({ state: { player: { name } }, socket, handlers: serverEvents })
+  render(<Provider store={store}><Lobby /></Provider>)
+  return { store, socket }
 }
 
-describe('Lobby component', () => {
+describe('Lobby page', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     window.localStorage.clear()
-    mockEmit.mockImplementation((event, ...args) => {
-      if (event === 'room_list') {
-        const callback = args[0]
-        callback([])
-      }
-    })
   })
 
-  afterEach(() => {
-    cleanup()
-  })
+  afterEach(() => cleanup())
 
   it('shows the saved name in the name field', () => {
-    const store = makeStore('Alice')
-    render(<Provider store={store}><Lobby /></Provider>)
+    setup({ name: 'Alice' })
     expect(screen.getByRole('textbox').value).toBe('Alice')
     expect(screen.getByText('Others will see you as Alice.')).toBeTruthy()
   })
 
-  it('renders New room button', () => {
-    const store = makeStore()
-    render(<Provider store={store}><Lobby /></Provider>)
+  it('renders New room and History buttons', () => {
+    setup()
     expect(screen.getByText('New room')).toBeTruthy()
-  })
-
-  it('renders History button', () => {
-    const store = makeStore()
-    render(<Provider store={store}><Lobby /></Provider>)
     expect(screen.getByText('History')).toBeTruthy()
   })
 
-  it('navigates to /history when History button clicked', () => {
-    const store = makeStore()
-    render(<Provider store={store}><Lobby /></Provider>)
+  it('navigates to /history when History is clicked', () => {
+    setup()
     fireEvent.click(screen.getByText('History'))
     expect(mockNavigate).toHaveBeenCalledWith('/history')
   })
 
-  it('emits room_list on mount', () => {
-    const store = makeStore()
-    render(<Provider store={store}><Lobby /></Provider>)
-    expect(mockEmit).toHaveBeenCalledWith('room_list', expect.any(Function))
+  it('asks the server for the room list on mount', async () => {
+    const { socket } = setup({ replies: { room_list: [{ id: 'r1', status: 'waiting' }] } })
+    expect(socket.emit).toHaveBeenCalledWith('room_list', expect.any(Function))
+    await waitFor(() => expect(screen.getByText('r1')).toBeTruthy())
   })
 
-  it('registers room_update listener on mount', () => {
-    const store = makeStore()
-    render(<Provider store={store}><Lobby /></Provider>)
-    expect(mockOn).toHaveBeenCalledWith('room_update', expect.any(Function))
+  it('refreshes the room list on a room_update server event', async () => {
+    const rooms = []
+    const { socket } = setup({ name: 'Bob', replies: { room_list: () => rooms } })
+    rooms.push({ id: 'new', status: 'waiting' })
+    socket.receive('room_update')
+    await waitFor(() => expect(screen.getByText('new')).toBeTruthy())
   })
 
-  it('unregisters room_update listener on unmount', () => {
-    const store = makeStore()
-    const { unmount } = render(<Provider store={store}><Lobby /></Provider>)
-    unmount()
-    expect(mockOff).toHaveBeenCalledWith('room_update', expect.any(Function))
-  })
-
-  it('renders waiting rooms as links', () => {
-    mockEmit.mockImplementation((event, ...args) => {
-      if (event === 'room_list') {
-        args[0]([{ id: 0, status: 'waiting' }, { id: 1, status: 'playing' }])
-      }
+  it('renders waiting and playing rooms', async () => {
+    setup({
+      name: 'Bob',
+      replies: { room_list: [{ id: '0', status: 'waiting' }, { id: '1', status: 'playing' }] },
     })
-    const store = makeStore('Bob')
-    const { container } = render(<Provider store={store}><Lobby /></Provider>)
-    const waiting = container.querySelectorAll('.waiting')
-    const playing = container.querySelectorAll('.playing')
-    expect(waiting.length).toBe(1)
-    expect(playing.length).toBe(1)
+    await waitFor(() => expect(document.querySelectorAll('.rooms a').length).toBe(2))
+    expect(document.querySelectorAll('.waiting').length).toBe(1)
+    expect(document.querySelectorAll('.playing').length).toBe(1)
   })
 
-  it('emits new_room and navigates on success', () => {
-    mockEmit.mockImplementation((event, ...args) => {
-      if (event === 'room_list') args[0]([])
-      if (event === 'new_room') args[0]({ success: true, room_id: 42 })
-    })
-    const store = makeStore('Alice')
-    render(<Provider store={store}><Lobby /></Provider>)
+  it('creates a room and navigates into it', async () => {
+    const { socket } = setup({ name: 'Alice', replies: { new_room: { success: true, room_id: 42 } } })
     fireEvent.click(screen.getByText('New room'))
-    expect(mockNavigate).toHaveBeenCalledWith('/42/Alice')
+    expect(socket.emit).toHaveBeenCalledWith('new_room', expect.any(Function))
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/42/Alice'))
   })
 
-  it('asks for a name first and locks the rooms step', () => {
-    mockEmit.mockImplementation((event, ...args) => {
-      if (event === 'room_list') args[0]([{ id: 'r1', status: 'waiting' }])
-    })
-    const store = makeStore('player')
-    const { container } = render(<Provider store={store}><Lobby /></Provider>)
+  it('does not navigate if the room could not be created', async () => {
+    setup({ name: 'Alice', replies: { new_room: { success: false } } })
+    fireEvent.click(screen.getByText('New room'))
+    await Promise.resolve()
+    expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
+  it('asks for a name first and locks the rooms step', async () => {
+    setup({ replies: { room_list: [{ id: 'r1', status: 'waiting' }] } })
     expect(screen.getByRole('textbox').value).toBe('')
     expect(screen.getByText(/Pick a name first/)).toBeTruthy()
     expect(screen.getByText('New room').disabled).toBe(true)
-    expect(container.querySelector('.step.locked')).toBeTruthy()
-    fireEvent.click(container.querySelector('.rooms a'))
-    expect(container.querySelector('.rooms a').className).toContain('disabled')
+    expect(document.querySelector('.step.locked')).toBeTruthy()
+    await waitFor(() => expect(document.querySelector('.rooms a')).toBeTruthy())
+    fireEvent.click(document.querySelector('.rooms a'))
+    expect(document.querySelector('.rooms a').className).toContain('disabled')
   })
 
-  it('saves a valid name with Enter (form submit)', () => {
-    mockEmit.mockImplementation((event, ...args) => {
-      if (event === 'room_list') args[0]([])
-      if (event === 'rename') args[1]({ success: true })
-    })
-    const store = makeStore('player')
-    render(<Provider store={store}><Lobby /></Provider>)
+  it('saves a valid name with Enter (form submit)', async () => {
+    const { store, socket } = setup()
     const input = screen.getByRole('textbox')
     fireEvent.change(input, { target: { value: 'NewName' } })
     fireEvent.submit(input.closest('form'))
-    expect(mockEmit).toHaveBeenCalledWith('rename', { new_name: 'NewName' }, expect.any(Function))
-    expect(store.getState().player.name).toBe('NewName')
+    expect(socket.emit).toHaveBeenCalledWith('rename', { new_name: 'NewName' }, expect.any(Function))
+    await waitFor(() => expect(store.getState().player.name).toBe('NewName'))
     expect(window.localStorage.getItem('red-tetris-name')).toBe('NewName')
     expect(screen.getByText('New room').disabled).toBe(false)
   })
 
   it('rejects an invalid name without asking the server', () => {
-    const store = makeStore('player')
-    render(<Provider store={store}><Lobby /></Provider>)
+    const { socket } = setup()
     const input = screen.getByRole('textbox')
     fireEvent.change(input, { target: { value: 'bad name!' } })
     fireEvent.submit(input.closest('form'))
     expect(screen.getByRole('alert').textContent).toContain('letters or digits')
-    expect(mockEmit).not.toHaveBeenCalledWith('rename', expect.anything(), expect.anything())
+    expect(socket.emit).not.toHaveBeenCalledWith('rename', expect.anything(), expect.anything())
   })
 
-  it('shows the server refusal', () => {
-    mockEmit.mockImplementation((event, ...args) => {
-      if (event === 'room_list') args[0]([])
-      if (event === 'rename') args[1]({ success: false })
-    })
-    const store = makeStore('player')
-    render(<Provider store={store}><Lobby /></Provider>)
+  it('shows the server refusal', async () => {
+    setup({ replies: { rename: { success: false } } })
     const input = screen.getByRole('textbox')
     fireEvent.change(input, { target: { value: 'ok123' } })
     fireEvent.submit(input.closest('form'))
-    expect(screen.getByRole('alert').textContent).toContain('not allowed')
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('not allowed'))
   })
 
   it('offers to save when the name was edited', () => {
-    const store = makeStore('Alice')
-    render(<Provider store={store}><Lobby /></Provider>)
+    setup({ name: 'Alice' })
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Alicia' } })
     expect(screen.getByText('Press Enter or Save to change your name.')).toBeTruthy()
     expect(screen.getByText('Save').disabled).toBe(false)
   })
 
-  it('restores the name remembered from the last visit', () => {
+  it('restores the name remembered from the last visit', async () => {
     window.localStorage.setItem('red-tetris-name', 'Remembered')
-    mockEmit.mockImplementation((event, ...args) => {
-      if (event === 'room_list') args[0]([])
-      if (event === 'rename') args[1]({ success: true })
-    })
-    const store = makeStore('player')
-    render(<Provider store={store}><Lobby /></Provider>)
-    expect(mockEmit).toHaveBeenCalledWith('rename', { new_name: 'Remembered' }, expect.any(Function))
-    expect(store.getState().player.name).toBe('Remembered')
-    window.localStorage.clear()
+    const { store, socket } = setup()
+    expect(socket.emit).toHaveBeenCalledWith('rename', { new_name: 'Remembered' }, expect.any(Function))
+    await waitFor(() => expect(store.getState().player.name).toBe('Remembered'))
   })
 
-  it('works when storage is unavailable', () => {
+  it('works when storage is unavailable', async () => {
     const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied') })
     const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('denied') })
-    mockEmit.mockImplementation((event, ...args) => {
-      if (event === 'room_list') args[0]([])
-      if (event === 'rename') args[1]({ success: true })
-    })
-    const store = makeStore('player')
-    render(<Provider store={store}><Lobby /></Provider>)
+    const { store } = setup()
     const input = screen.getByRole('textbox')
     fireEvent.change(input, { target: { value: 'Zed' } })
     fireEvent.submit(input.closest('form'))
-    expect(store.getState().player.name).toBe('Zed')
+    await waitFor(() => expect(store.getState().player.name).toBe('Zed'))
     get.mockRestore()
     set.mockRestore()
   })
 
   it('says when there are no rooms', () => {
-    const store = makeStore()
-    render(<Provider store={store}><Lobby /></Provider>)
-    expect(screen.getAllByText('No rooms yet. Create one below.').length).toBeGreaterThan(0)
+    setup()
+    expect(screen.getByText('No rooms yet. Create one below.')).toBeTruthy()
   })
 })

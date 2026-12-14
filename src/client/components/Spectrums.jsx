@@ -1,41 +1,20 @@
 // src/client/components/Spectrums.jsx
-import React, { useEffect, useState } from "react";
-import socket from "../socket";
+import React, { useEffect } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import { request } from "../state/socketMiddleware.js";
+import { setSpectrums } from "../state/slices.js";
 import { Spectrum } from "./Spectrum";
 
 export const Spectrums = () => {
-  const [spectrums, setSpectrums] = useState({});
+  const dispatch = useDispatch();
+  const spectrums = useSelector((state) => state.game_state.spectrums);
 
-  const player_leave = (id) => {
-    setSpectrums(Object.fromEntries(
-      Object.entries(spectrums).filter(([key]) => key !== id)
-    ));
-  };
-
-  const handleSpectrum = ({ id, name, score, spectrum, penalty }) => {
-    setSpectrums({
-      ...spectrums,
-      [id]: { playerId: name, score: score, spec: spectrum, penalty: penalty },
-    });
-  };
-
+  // Opponents already in the room; later changes arrive as server events.
   useEffect(() => {
-    socket.emit("spectrums", (response) => {
-      if (response != null) setSpectrums(response);
+    dispatch(request("spectrums")).then((response) => {
+      if (response != null) dispatch(setSpectrums(response));
     });
-
-    return () => {};
-  }, []);
-
-  useEffect(() => {
-    socket.on("spectrum", handleSpectrum);
-    socket.on("player_leave", player_leave);
-
-    return () => {
-      socket.off("spectrum", handleSpectrum);
-      socket.off("player_leave", player_leave);
-    };
-  }, [spectrums]);
+  }, [dispatch]);
 
   return (
     <div className='spectrum_list'>

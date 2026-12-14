@@ -1,19 +1,9 @@
 import React from 'react'
-import { render, screen } from '@testing-library/react'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-
-const socketListeners = {}
-const mockEmit = vi.fn()
-const mockOn = vi.fn((event, cb) => { socketListeners[event] = cb })
-const mockOff = vi.fn((event) => { delete socketListeners[event] })
-
-vi.mock('../socket', () => ({
-  default: {
-    emit: (...args) => mockEmit(...args),
-    on: (...args) => mockOn(...args),
-    off: (...args) => mockOff(...args),
-  },
-}))
+import { render, screen, cleanup, waitFor, act } from '@testing-library/react'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { Provider } from 'react-redux'
+import { makeFakeSocket, makeTestStore } from '../test-utils.js'
+import { serverEvents } from '../state/serverEvents.js'
 
 vi.mock('./Spectrum', () => ({
   Spectrum: ({ info }) => <div data-testid="spectrum">{info.playerId}</div>,
@@ -21,53 +11,48 @@ vi.mock('./Spectrum', () => ({
 
 import { Spectrums } from './Spectrums.jsx'
 
+const setup = (initial = null) => {
+  const socket = makeFakeSocket({ spectrums: initial })
+  const { store } = makeTestStore({ socket, handlers: serverEvents })
+  const view = render(<Provider store={store}><Spectrums /></Provider>)
+  return { store, socket, ...view }
+}
+
 describe('Spectrums component', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    Object.keys(socketListeners).forEach((k) => delete socketListeners[k])
+  afterEach(() => cleanup())
+
+  it('asks the server for the current spectrums on mount', () => {
+    const { socket } = setup()
+    expect(socket.emit).toHaveBeenCalledWith('spectrums', expect.any(Function))
   })
 
-  it('emits spectrums request on mount', () => {
-    render(<Spectrums />)
-    expect(mockEmit).toHaveBeenCalledWith('spectrums', expect.any(Function))
+  it('renders spectrums from the initial fetch', async () => {
+    setup({ p1: { playerId: 'Alice', score: 10, spec: [], penalty: 0 } })
+    await waitFor(() => expect(screen.getByText('Alice')).toBeTruthy())
   })
 
-  it('registers spectrum and player_leave listeners', () => {
-    render(<Spectrums />)
-    expect(mockOn).toHaveBeenCalledWith('spectrum', expect.any(Function))
-    expect(mockOn).toHaveBeenCalledWith('player_leave', expect.any(Function))
-  })
-
-  it('renders spectrums from initial fetch', () => {
-    mockEmit.mockImplementation((event, callback) => {
-      if (event === 'spectrums') {
-        callback({
-          p1: { playerId: 'Alice', score: 10, spec: [], penalty: 0 },
-        })
-      }
-    })
-    render(<Spectrums />)
-    expect(screen.getByText('Alice')).toBeTruthy()
-  })
-
-  it('renders empty when spectrums response is null', () => {
-    mockEmit.mockImplementation((event, callback) => {
-      if (event === 'spectrums') callback(null)
-    })
-    const { container } = render(<Spectrums />)
+  it('renders nothing when the server answers null', async () => {
+    const { container } = setup(null)
+    await Promise.resolve()
     expect(container.querySelectorAll('[data-testid="spectrum"]').length).toBe(0)
-  })
-
-  it('wraps spectrums in div with class spectrum_list', () => {
-    mockEmit.mockImplementation((event, callback) => {
-      if (event === 'spectrums') callback(null)
-    })
-    const { container } = render(<Spectrums />)
     expect(container.querySelector('.spectrum_list')).toBeTruthy()
   })
 
+  it('adds and updates an opponent on a spectrum event', async () => {
+    const { socket } = setup()
+    act(() => socket.receive('spectrum', { id: 's2', name: 'Bob', score: 5, spectrum: [], penalty: 0 }))
+    expect(screen.getByText('Bob')).toBeTruthy()
+  })
+
+  it('removes an opponent on player_leave', async () => {
+    const { socket } = setup({ s2: { playerId: 'Bob', score: 0, spec: [], penalty: 0 } })
+    await waitFor(() => expect(screen.getByText('Bob')).toBeTruthy())
+    act(() => socket.receive('player_leave', 's2'))
+    expect(screen.queryByText('Bob')).toBeNull()
+  })
+
   it('says when nobody else is in the room', () => {
-    render(<Spectrums />)
-    expect(screen.getAllByText(/Nobody else here yet/).length).toBeGreaterThan(0)
+    setup()
+    expect(screen.getByText(/Nobody else here yet/)).toBeTruthy()
   })
 })

@@ -9,7 +9,7 @@ import { Status, PieceState } from "../../common/enums.js";
 import { keys$, state$, fall_count$, lock_count$ }
   from "../state/streams.js";
 import { store } from "../state/store.js";
-import socket from "../socket.js";
+import { emit } from "../state/socketMiddleware.js";
 import { pollGamepads } from "../engine/gamepad.js";
 
 
@@ -114,7 +114,7 @@ export const useGameLoop = () => {
 
   useEffect(() => {
     if (status === "game_over")
-      socket.emit("game_over", store.getState().game_state.room_id);
+      dispatch(emit("game_over", store.getState().game_state.room_id));
     if (status === Status.PLAYING) {
       init_new_piece();
       frameRef.current = requestAnimationFrame(drawFrame);

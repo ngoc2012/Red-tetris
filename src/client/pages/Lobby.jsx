@@ -2,8 +2,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useSelector, useDispatch } from "react-redux";
-import { setName } from "../state/store";
-import socket from "../socket.js";
+import { setName } from "../state/slices.js";
+import { request } from "../state/socketMiddleware.js";
+import { refresh_rooms } from "../state/serverEvents.js";
 import { Help } from "../components/Help.jsx";
 
 const DEFAULT_NAME = "player";
@@ -33,12 +34,12 @@ export const Lobby = () => {
 
   const [draft, setDraft] = useState(has_name ? name : "");
   const [error, setError] = useState("");
-  const [rooms, setRooms] = useState([]);
+  const rooms = useSelector((state) => state.lobby.rooms);
   const input = useRef(null);
   const nav = useNavigate();
 
   const rename = (new_name) =>
-    socket.emit("rename", { new_name }, (response) => {
+    dispatch(request("rename", { new_name })).then((response) => {
       if (response.success) {
         dispatch(setName(new_name));
         save_name(new_name);
@@ -50,17 +51,12 @@ export const Lobby = () => {
     });
 
   useEffect(() => {
-    const getRooms = () => socket.emit("room_list", (response) => setRooms(response));
-    socket.on("room_update", getRooms);
-    getRooms();
+    // later changes arrive as "room_update" server events
+    refresh_rooms({ dispatch });
 
     // Remember the name from the last visit
     const saved = load_name();
     if (!has_name && saved && is_valid_name(saved)) rename(saved);
-
-    return () => {
-      socket.off("room_update", getRooms);
-    };
   }, []);
 
   const submit_name = (e) => {
@@ -74,7 +70,7 @@ export const Lobby = () => {
   };
 
   const new_room = () => {
-    socket.emit("new_room", (response) => {
+    dispatch(request("new_room")).then((response) => {
       if (response.success) nav(`/${response.room_id}/${name}`);
     });
   };

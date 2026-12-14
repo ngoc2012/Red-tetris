@@ -8,9 +8,6 @@ vi.mock('../state/streams.js', () => ({
 }))
 
 const mockEmit = vi.fn()
-vi.mock('../socket.js', () => ({
-  default: { emit: (...args) => mockEmit(...args) },
-}))
 
 vi.mock('../state/store.js', () => ({
   setStatus: (v) => ({ type: 'game_state/setStatus', payload: v }),
@@ -36,7 +33,14 @@ describe('pollGamepads', () => {
     mockKeys = []
     gamepadRef = { current: -1 }
     lastGamepadInputTimeRef = { current: 0 }
-    dispatch = vi.fn()
+    // stands in for the store + socket middleware
+    dispatch = vi.fn((action) => {
+      if (action.type === 'socket/request') {
+        mockEmit(action.event, ...action.args, () => {})
+        return Promise.resolve({ success: true })
+      }
+      return action
+    })
     // Reset module-level state by calling with no gamepad first
     navigator.getGamepads = vi.fn(() => [null])
     pollGamepads(gamepadRef, 0, lastGamepadInputTimeRef, dispatch, 0)
@@ -74,6 +78,17 @@ describe('pollGamepads', () => {
     navigator.getGamepads = vi.fn(() => [gp])
     pollGamepads(gamepadRef, 100, lastGamepadInputTimeRef, dispatch, 5)
     expect(mockEmit).toHaveBeenCalledWith('game_start', 5, expect.any(Function))
+  })
+
+  it('starts playing once the server accepts game_start', async () => {
+    // release every button first (the module remembers the last one held)
+    navigator.getGamepads = vi.fn(() => [makeGamepad()])
+    pollGamepads(gamepadRef, 100, lastGamepadInputTimeRef, dispatch, 5)
+    const gp = makeGamepad({ buttons: [{ index: 2, pressed: true }] })
+    navigator.getGamepads = vi.fn(() => [gp])
+    pollGamepads(gamepadRef, 100, lastGamepadInputTimeRef, dispatch, 5)
+    await Promise.resolve()
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'game_state/setStatus', payload: 'playing' }))
   })
 
   it('adds LEFT key for negative X axis', () => {

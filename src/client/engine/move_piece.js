@@ -3,7 +3,7 @@
 import { PieceState, Status } from "../../common/enums.js";
 import { next_pieces$, fall_count$, lock_count$,
   piece$, pos$, rot$, state$ } from "../state/streams.js";
-import socket from "../socket.js";
+import { emit } from "../state/socketMiddleware.js";
 import { store, setBoard, setStatus } from "../state/store.js";
 import {
   can_move,
@@ -35,7 +35,7 @@ export const init_new_piece = () => {
   piece$(next_pieces$()[0]);
   next_pieces$(next_pieces$().slice(1));
   state$(PieceState.FALLING);
-  socket.emit("next_piece");
+  store.dispatch(emit("next_piece"));
 };
 
 export const place_piece = () => {
@@ -48,7 +48,7 @@ export const place_piece = () => {
   }
   if (cleared > 0) {
     play_clear_sound();
-    socket.emit("cleared_a_line", cleared);
+    store.dispatch(emit("cleared_a_line", cleared));
   }
   init_new_piece();
 };

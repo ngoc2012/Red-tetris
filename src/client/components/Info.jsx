@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Link } from "react-router-dom";
 import { Gamemode, Status } from "../../common/enums.js";
-import socket from "../socket.js";
+import { emit, request } from "../state/socketMiddleware.js";
 import { setStatus } from "../state/store.js";
 import { basename$ } from "../state/streams.js";
 import { useOwner } from "../hooks/useOwner.js";
@@ -52,7 +52,7 @@ export const Info = () => {
   const { is_owner, owner_name } = useOwner();
 
   const start_game = () => {
-    socket.emit("game_start", room_id, (response) => {
+    dispatch(request("game_start", room_id)).then((response) => {
       if (response.success) {
         dispatch(setStatus(Status.PLAYING));
       }
@@ -61,7 +61,7 @@ export const Info = () => {
 
   const change_gamemode = (e) => {
     if (!Object.values(Gamemode).includes(e.target.value)) return;
-    socket.emit("gamemode", e.target.value, room_id);
+    dispatch(emit("gamemode", e.target.value, room_id));
   };
 
   const playing = status === Status.PLAYING;

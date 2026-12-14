@@ -1,7 +1,7 @@
 import { DOWN, RIGHT, LEFT, ROT, FALL }
   from "../../common/constants.js";
 import { keys$ } from "../state/streams.js";
-import socket from "../socket.js";
+import { request } from "../state/socketMiddleware.js";
 import { setStatus } from "../state/store.js";
 import { Status } from "../../common/enums.js";
 
@@ -30,13 +30,8 @@ export const pollGamepads = (gamepadRef, now, lastGamepadInputTimeRef, dispatch,
       }
       else if (index === 2) {
         if (buttonPressed !== index) {
-          socket.emit("game_start", room_id, (response) => {
-            if (response.success) {
-              console.log("game starting");
-              dispatch(setStatus(Status.PLAYING));
-            } else {
-              console.log("could not start game");
-            }
+          dispatch(request("game_start", room_id)).then((response) => {
+            if (response.success) dispatch(setStatus(Status.PLAYING));
           });
           buttonPressed = index;
         }
