@@ -22,9 +22,13 @@ export class Player {
   }
 }
 
-const check_name = (name) => {
+export const check_name = (name) => {
   let code, index;
+  if (typeof name !== "string") return false;
   const len = name.length;
+  if (len > 16) {
+    return false;
+  }
   if (len < 1) {
     return false;
   }

@@ -6,6 +6,10 @@ vi.mock('../streams', () => ({
   basename$: () => '/',
 }))
 
+vi.mock('react-router-dom', () => ({
+  Link: ({ children, to, className }) => <a href={to} className={className}>{children}</a>,
+}))
+
 import { History } from './History.jsx'
 
 describe('History component', () => {
@@ -33,11 +37,11 @@ describe('History component', () => {
     )
     render(<History />)
     await waitFor(() => {
-      expect(screen.getByText('alice')).toBeTruthy()
-      expect(screen.getByText('bob')).toBeTruthy()
+      expect(screen.getAllByText('alice')[0]).toBeTruthy()
+      expect(screen.getAllByText('bob')[0]).toBeTruthy()
     })
-    expect(screen.getByText('100')).toBeTruthy()
-    expect(screen.getByText('win')).toBeTruthy()
+    expect(screen.getAllByText('100')[0]).toBeTruthy()
+    expect(screen.getAllByText('win')[0]).toBeTruthy()
   })
 
   it('shows "No history available." when data is empty', async () => {
@@ -78,5 +82,26 @@ describe('History component', () => {
     global.fetch = vi.fn(() => new Promise(() => {}))
     render(<History />)
     expect(global.fetch).toHaveBeenCalledWith('/api/history')
+  })
+  it('shows the best score per player', async () => {
+    const data = [
+      { time: '1', room: 'r', name: 'alice', score: 300, result: 'game_over' },
+      { time: '2', room: 'r', name: 'alice', score: 900, result: 'game_win' },
+      { time: '3', room: 'r', name: 'bob', score: 500, result: 'game_over' },
+    ]
+    global.fetch = vi.fn(() =>
+      Promise.resolve({ json: () => Promise.resolve(data) })
+    )
+    const { container } = render(<History />)
+    await waitFor(() => {
+      expect(screen.getByText('Best score per player')).toBeTruthy()
+    })
+    const board = container.querySelector('.score_grid')
+    const cells = [...board.querySelectorAll('[role=gridcell]')].map((c) => c.textContent)
+    // first row: alice, best 900, 2 games, 1 win
+    expect(cells.slice(0, 4)).toEqual(['alice', '900', '2', '1'])
+    expect(cells.slice(4, 8)).toEqual(['bob', '500', '1', '0'])
+    expect(screen.getAllByText('Won').length).toBe(1)
+    expect(screen.getAllByText('Topped out').length).toBe(2)
   })
 })

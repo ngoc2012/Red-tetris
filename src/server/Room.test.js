@@ -72,6 +72,7 @@ describe("Room", () => {
     const info = room.get_info();
     expect(info).toEqual({
       id: "0",
+      owner: { id: "owner1", name: null },
       mode: Mode.SINGLE,
       gamemode: Gamemode.NORMAL,
       level: 0,
@@ -257,4 +258,34 @@ describe("Room", () => {
     expect(room.level).toBe(0);
   });
 
+  it("uses an explicit id without touching the counter", () => {
+    const named = new Room(null, "o", "myroom");
+    expect(named.id).toBe("myroom");
+    expect(Room.count()).toBe("1");
+  });
+
+  it("first player to join an empty room becomes the owner", () => {
+    const named = new Room(null, "creator", "abc");
+    named.add_player("p1", "alice");
+    expect(named.owner).toBe("p1");
+    named.add_player("p2", "bob");
+    expect(named.owner).toBe("p1");
+  });
+
+  it("has_name checks player names in the room", () => {
+    room.add_player("p1", "alice");
+    expect(room.has_name("alice")).toBe(true);
+    expect(room.has_name("bob")).toBe(false);
+  });
+
+  it("next_free_id skips ids already used", () => {
+    Room.room_counter = 0;
+    const rooms = new Map([["0", {}], ["1", {}]]);
+    expect(Room.next_free_id(rooms)).toBe("2");
+  });
+  it("owner_info gives the owner's id and name", () => {
+    const named = new Room(null, "x", "r");
+    named.add_player("p1", "alice");
+    expect(named.owner_info).toEqual({ id: "p1", name: "alice" });
+  });
 });

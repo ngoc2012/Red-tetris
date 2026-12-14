@@ -56,8 +56,8 @@ describe('App component', () => {
     expect(screen.getByTestId('lobby')).toBeTruthy()
   })
 
-  it('renders Game at /room/:roomid/:name', () => {
-    renderApp('/room/0/player1')
+  it('renders Game at /:roomid/:name', () => {
+    renderApp('/room0/player1')
     expect(screen.getByTestId('game')).toBeTruthy()
   })
 
@@ -67,7 +67,7 @@ describe('App component', () => {
   })
 
   it('renders NotFound for unknown routes', () => {
-    renderApp('/unknown/path')
+    renderApp('/too/many/segments')
     expect(screen.getByText('Page Not Found')).toBeTruthy()
   })
 })

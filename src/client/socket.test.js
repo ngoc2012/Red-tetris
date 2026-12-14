@@ -6,6 +6,7 @@ vi.mock('socket.io-client', () => ({
   io: vi.fn(() => ({
     on: (...args) => mockOn(...args),
     id: 'mock-socket-id',
+    connected: true,
   })),
 }))
 
@@ -58,5 +59,13 @@ describe('socket', () => {
       scoreHandler({ id: 'other-id', score: 99 })
       expect(dispatch).not.toHaveBeenCalledWith({ type: 'game_state/setScore', payload: 99 })
     })
+  })
+  it('stores our own socket id right away and on every (re)connect', () => {
+    initSocket(dispatch)
+    expect(dispatch).toHaveBeenCalledWith({ type: 'player/setId', payload: 'mock-socket-id' })
+    dispatch.mockClear()
+    const onConnect = mockOn.mock.calls.find(([e]) => e === 'connect')[1]
+    onConnect()
+    expect(dispatch).toHaveBeenCalledWith({ type: 'player/setId', payload: 'mock-socket-id' })
   })
 })

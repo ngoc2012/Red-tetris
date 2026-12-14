@@ -6,6 +6,7 @@ import { Server as SocketIO } from "socket.io";
 import params from "../../params.js";
 import { socket_init } from "./socket.js";
 import { loginfo } from "./log.js";
+import { player_stats, stats_for } from "../common/scores.js";
 
 const __dirname = process.cwd();
 
@@ -19,15 +20,38 @@ async function initApp(server, app, { host, port }) {
   app.use(express.static(path.join(__dirname, "public")));
   app.use(express.static(path.join(__dirname, "dist")));
 
+  const read_history = () => {
+    const file = path.join(__dirname, "history.json");
+    if (!fs.existsSync(file)) return [];
+    return JSON.parse(fs.readFileSync(file, "utf-8"));
+  };
+
+  // Every saved game, newest first
   app.get("/api/history", (req, res) => {
-    const data = JSON.parse(
-      fs.readFileSync(path.join(__dirname, "history.json"), "utf-8")
-    );
-    res.json(data.reverse());
+    res.json(read_history().reverse());
   });
 
-  // No callback version — await server.listen directly
-  await server.listen(port, host);
+  // Saved results per player (best score, games, wins)
+  app.get("/api/players", (req, res) => {
+    res.json(player_stats(read_history()));
+  });
+
+  app.get("/api/players/:name", (req, res) => {
+    res.json(stats_for(read_history(), req.params.name));
+  });
+
+  // SPA fallback: any other GET (e.g. /<room>/<player_name>) serves the client
+  app.get("/{*splat}", (req, res, next) => {
+    if (path.extname(req.path)) return next(); // missing static file -> 404
+    const index = path.join(__dirname, "dist", "index.html");
+    if (!fs.existsSync(index)) return next();
+    res.sendFile(index);
+  });
+
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, host, resolve);
+  });
   console.log(`✅ Server running on http://${host}:${port}`);
 }
 
@@ -47,12 +71,11 @@ export async function create({ host, port }) {
   socket_init(io);
 
   async function stop() {
-    io.close();
-    await server.close();
+    await new Promise((resolve) => io.close(() => resolve()));
     loginfo("Engine stopped.");
   }
 
-  return { stop };
+  return { stop, port: server.address().port };
 }
 
 // --- Run immediately if this file is executed directly ---

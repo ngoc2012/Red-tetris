@@ -16,10 +16,14 @@ export class Room {
   owner;
   players; // Map<socket_id,RoomPlayer>
   deleteTimeout;
-  constructor(io, owner) {
+  constructor(io, owner, id = undefined) {
     this.io = io;
-    this.id = Room.room_counter.toString();
-    Room.room_counter++;
+    if (id === undefined) {
+      this.id = Room.room_counter.toString();
+      Room.room_counter++;
+    } else {
+      this.id = id;
+    }
     this.mode = Mode.SINGLE;
     this.gamemode = Gamemode.NORMAL;
     this.rows_cleared = 0;
@@ -38,9 +42,15 @@ export class Room {
     return this.status === Status.PLAYING;
   }
 
+  get owner_info() {
+    const owner = this.players.get(this.owner);
+    return { id: this.owner, name: owner ? owner.name : null };
+  }
+
   get_info() {
     return {
       id: this.id,
+      owner: this.owner_info,
       mode: this.mode,
       gamemode: this.gamemode,
       level: this.level,
@@ -64,6 +74,7 @@ export class Room {
   }
 
   add_player(id, name) {
+    if (this.players.size === 0) this.owner = id;
     this.players.set(id, new RoomPlayer(name));
     loginfo(`${id} joined room ${this.id}`);
   }
@@ -147,7 +158,16 @@ export class Room {
     }
   }
 
+  has_name(name) {
+    return [...this.players.values()].some((p) => p.name === name);
+  }
+
   static count() {
+    return Room.room_counter.toString();
+  }
+
+  static next_free_id(rooms) {
+    while (rooms.has(Room.room_counter.toString())) Room.room_counter++;
     return Room.room_counter.toString();
   }
 }

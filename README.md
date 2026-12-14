@@ -1,16 +1,37 @@
-# React + Vite
+# Red Tetris
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Multiplayer online Tetris — Node.js + socket.io server, React + Redux client.
 
-Currently, two official plugins are available:
+## Run
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+```bash
+npm install
+npm run build     # bundles the client into dist/
+npm run server    # http://0.0.0.0:3004 (see params.js)
+```
 
-## React Compiler
+Join a game with `http://<host>:3004/<room>/<player_name>`
+(room and player names: 1–16 letters or digits).
+The room is created if it does not exist; the first player in it is the
+owner and is the only one who can start / restart the game.
+The lobby at `/` lists the rooms, `/history` shows saved scores.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Controls: ← → move, ↑ rotate, ↓ soft drop, Space hard drop.
 
-## Expanding the ESLint configuration
+## Tests
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```bash
+npm test          # vitest + coverage (thresholds: 70% stmts/funcs/lines, 50% branches)
+npm run lint
+```
+
+## Architecture
+
+- `src/server` — OOP: `Player`, `Piece`, `Room` (game) classes; `socket.js`
+  handles the socket.io protocol; `index.js` serves `index.html` / bundle.
+- `src/client/utils/tetris.js` — **pure functions** for the board and pieces
+  (collision, rotation, drop, line clear, penalty lines, spectrum).
+- `src/client/utils/move_piece.js` — thin side-effect layer: reads the
+  Redux store / flyd streams, calls the pure functions, writes results back.
+- `src/client/components` — React function components (hooks), no `this`,
+  layout with CSS grid / flexbox only.

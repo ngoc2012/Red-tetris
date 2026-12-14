@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, fireEvent, act, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
@@ -44,6 +44,7 @@ const makeStore = (name = 'player') => {
 describe('Lobby component', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    window.localStorage.clear()
     mockEmit.mockImplementation((event, ...args) => {
       if (event === 'room_list') {
         const callback = args[0]
@@ -56,10 +57,11 @@ describe('Lobby component', () => {
     cleanup()
   })
 
-  it('renders lobby with player name', () => {
+  it('shows the saved name in the name field', () => {
     const store = makeStore('Alice')
     render(<Provider store={store}><Lobby /></Provider>)
-    expect(screen.getByText('Hi Alice!')).toBeTruthy()
+    expect(screen.getByRole('textbox').value).toBe('Alice')
+    expect(screen.getByText('Others will see you as Alice.')).toBeTruthy()
   })
 
   it('renders New room button', () => {
@@ -119,40 +121,106 @@ describe('Lobby component', () => {
       if (event === 'room_list') args[0]([])
       if (event === 'new_room') args[0]({ success: true, room_id: 42 })
     })
-    const store = makeStore('player')
+    const store = makeStore('Alice')
     render(<Provider store={store}><Lobby /></Provider>)
     fireEvent.click(screen.getByText('New room'))
-    expect(mockNavigate).toHaveBeenCalledWith('/room/42/player')
+    expect(mockNavigate).toHaveBeenCalledWith('/42/Alice')
   })
 
-  it('shows input field when name is clicked', () => {
+  it('asks for a name first and locks the rooms step', () => {
+    mockEmit.mockImplementation((event, ...args) => {
+      if (event === 'room_list') args[0]([{ id: 'r1', status: 'waiting' }])
+    })
     const store = makeStore('player')
-    render(<Provider store={store}><Lobby /></Provider>)
-    fireEvent.click(screen.getByText('Hi player!'))
-    expect(screen.getByRole('textbox')).toBeTruthy()
+    const { container } = render(<Provider store={store}><Lobby /></Provider>)
+    expect(screen.getByRole('textbox').value).toBe('')
+    expect(screen.getByText(/Pick a name first/)).toBeTruthy()
+    expect(screen.getByText('New room').disabled).toBe(true)
+    expect(container.querySelector('.step.locked')).toBeTruthy()
+    fireEvent.click(container.querySelector('.rooms a'))
+    expect(container.querySelector('.rooms a').className).toContain('disabled')
   })
 
-  it('submits rename on Enter key', () => {
+  it('saves a valid name with Enter (form submit)', () => {
     mockEmit.mockImplementation((event, ...args) => {
       if (event === 'room_list') args[0]([])
       if (event === 'rename') args[1]({ success: true })
     })
     const store = makeStore('player')
     render(<Provider store={store}><Lobby /></Provider>)
-    fireEvent.click(screen.getByText('Hi player!'))
     const input = screen.getByRole('textbox')
     fireEvent.change(input, { target: { value: 'NewName' } })
-    fireEvent.keyDown(input, { key: 'Enter' })
+    fireEvent.submit(input.closest('form'))
     expect(mockEmit).toHaveBeenCalledWith('rename', { new_name: 'NewName' }, expect.any(Function))
+    expect(store.getState().player.name).toBe('NewName')
+    expect(window.localStorage.getItem('red-tetris-name')).toBe('NewName')
+    expect(screen.getByText('New room').disabled).toBe(false)
   })
 
-  it('cancels rename on Escape key', () => {
+  it('rejects an invalid name without asking the server', () => {
     const store = makeStore('player')
     render(<Provider store={store}><Lobby /></Provider>)
-    fireEvent.click(screen.getByText('Hi player!'))
     const input = screen.getByRole('textbox')
-    fireEvent.change(input, { target: { value: 'temp' } })
-    fireEvent.keyDown(input, { key: 'Escape' })
-    expect(screen.getByText('Hi player!')).toBeTruthy()
+    fireEvent.change(input, { target: { value: 'bad name!' } })
+    fireEvent.submit(input.closest('form'))
+    expect(screen.getByRole('alert').textContent).toContain('letters or digits')
+    expect(mockEmit).not.toHaveBeenCalledWith('rename', expect.anything(), expect.anything())
+  })
+
+  it('shows the server refusal', () => {
+    mockEmit.mockImplementation((event, ...args) => {
+      if (event === 'room_list') args[0]([])
+      if (event === 'rename') args[1]({ success: false })
+    })
+    const store = makeStore('player')
+    render(<Provider store={store}><Lobby /></Provider>)
+    const input = screen.getByRole('textbox')
+    fireEvent.change(input, { target: { value: 'ok123' } })
+    fireEvent.submit(input.closest('form'))
+    expect(screen.getByRole('alert').textContent).toContain('not allowed')
+  })
+
+  it('offers to save when the name was edited', () => {
+    const store = makeStore('Alice')
+    render(<Provider store={store}><Lobby /></Provider>)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Alicia' } })
+    expect(screen.getByText('Press Enter or Save to change your name.')).toBeTruthy()
+    expect(screen.getByText('Save').disabled).toBe(false)
+  })
+
+  it('restores the name remembered from the last visit', () => {
+    window.localStorage.setItem('red-tetris-name', 'Remembered')
+    mockEmit.mockImplementation((event, ...args) => {
+      if (event === 'room_list') args[0]([])
+      if (event === 'rename') args[1]({ success: true })
+    })
+    const store = makeStore('player')
+    render(<Provider store={store}><Lobby /></Provider>)
+    expect(mockEmit).toHaveBeenCalledWith('rename', { new_name: 'Remembered' }, expect.any(Function))
+    expect(store.getState().player.name).toBe('Remembered')
+    window.localStorage.clear()
+  })
+
+  it('works when storage is unavailable', () => {
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied') })
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('denied') })
+    mockEmit.mockImplementation((event, ...args) => {
+      if (event === 'room_list') args[0]([])
+      if (event === 'rename') args[1]({ success: true })
+    })
+    const store = makeStore('player')
+    render(<Provider store={store}><Lobby /></Provider>)
+    const input = screen.getByRole('textbox')
+    fireEvent.change(input, { target: { value: 'Zed' } })
+    fireEvent.submit(input.closest('form'))
+    expect(store.getState().player.name).toBe('Zed')
+    get.mockRestore()
+    set.mockRestore()
+  })
+
+  it('says when there are no rooms', () => {
+    const store = makeStore()
+    render(<Provider store={store}><Lobby /></Provider>)
+    expect(screen.getAllByText('No rooms yet. Create one below.').length).toBeGreaterThan(0)
   })
 })

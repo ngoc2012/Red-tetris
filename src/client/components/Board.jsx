@@ -1,31 +1,56 @@
 import { useEffect } from "react";
 import { pos$, rot$, piece$ } from "../streams.js";
-import { board_to_spectrum } from "../utils/utils.js";
+import { board_to_spectrum } from "../utils/tetris.js";
 import { useSelector } from "react-redux";
 import socket from "../socket.js";
 import { Grid } from "./Grid.jsx";
 import { useFlyd } from "../useFlyd.js";
+import { useOwner } from "../useOwner.js";
+
+const overlay_for = (status, is_owner, owner_name) => {
+  const next = is_owner
+    ? "Press Start game when everyone is in."
+    : `Waiting for ${owner_name} to start.`;
+  return {
+    waiting: ["Ready?", next],
+    starting: ["Get set", ""],
+    game_over: ["Game over", next],
+    game_win: ["You win", next],
+  }[status];
+};
 
 export const Board = () => {
   const board = useSelector((state) => state.game_state.board);
   const gamemode = useSelector((state) => state.game_state.gamemode);
+  const status = useSelector((state) => state.game_state.status);
   const pos = useFlyd(pos$);
   const rot = useFlyd(rot$);
   const piece = useFlyd(piece$);
+  const { is_owner, owner_name } = useOwner();
 
   useEffect(() => {
-    socket.emit("board_update", board_to_spectrum());
+    socket.emit("board_update", board_to_spectrum(board));
   }, [board]);
 
+  const overlay = overlay_for(status, is_owner, owner_name);
+
   return (
-    <div className="board">
-      <Grid
-        board={board}
-        gamemode={gamemode}
-        pos={pos}
-        rot={rot}
-        piece={piece}
-      />
+    <div className="board_frame">
+      <div className="board">
+        <Grid
+          board={board}
+          gamemode={gamemode}
+          pos={pos}
+          rot={rot}
+          piece={piece}
+        />
+      </div>
+      {overlay && (
+        <div className={`board_overlay ${status}`} role="status">
+          <strong>{overlay[0]}</strong>
+          {overlay[1] && <span>{overlay[1]}</span>}
+        </div>
+      )}
     </div>
   );
 };

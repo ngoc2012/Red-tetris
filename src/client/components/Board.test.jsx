@@ -10,7 +10,7 @@ vi.mock('../socket.js', () => ({
   default: { emit: vi.fn() },
 }))
 
-vi.mock('../utils/utils.js', async (importOriginal) => {
+vi.mock('../utils/tetris.js', async (importOriginal) => {
   const actual = await importOriginal()
   return {
     ...actual,
@@ -29,7 +29,7 @@ vi.mock('../streams.js', () => ({
 }))
 
 import socket from '../socket.js'
-import { board_to_spectrum } from '../utils/utils.js'
+import { board_to_spectrum } from '../utils/tetris.js'
 import { Board } from './Board.jsx'
 
 const LENGTH = 20
@@ -41,11 +41,13 @@ const makeStore = (boardState = {}) => {
       game_state: (state = {
         board: boardState.board ?? defaultBoard,
         gamemode: boardState.gamemode ?? Gamemode.NORMAL,
+        status: boardState.status ?? 'playing',
+        owner: boardState.owner ?? { id: 'me', name: 'player' },
       }, action) => {
         if (action.type === 'game_state/setBoard') return { ...state, board: action.payload }
         return state
       },
-      player: (state = { id: '', name: 'player' }) => state,
+      player: (state = { id: 'me', name: 'player' }) => state,
     },
   })
 }
@@ -134,5 +136,58 @@ describe('Board component', () => {
     )
     const blocked = container.querySelectorAll('.blocked')
     expect(blocked.length).toBe(WIDTH)
+  })
+
+  it('shows no overlay while playing', () => {
+    const { container } = render(
+      <Provider store={makeStore()}>
+        <Board />
+      </Provider>
+    )
+    expect(container.querySelector('.board_overlay')).toBeNull()
+  })
+
+  it('shows a start hint while waiting', () => {
+    const { getByText } = render(
+      <Provider store={makeStore({ status: 'waiting' })}>
+        <Board />
+      </Provider>
+    )
+    expect(getByText('Ready?')).toBeTruthy()
+  })
+
+  it('shows the result when the game ends', () => {
+    const { getByText } = render(
+      <Provider store={makeStore({ status: 'game_win' })}>
+        <Board />
+      </Provider>
+    )
+    expect(getByText('You win')).toBeTruthy()
+  })
+
+  it('overlay without a hint line', () => {
+    const { container } = render(
+      <Provider store={makeStore({ status: 'starting' })}>
+        <Board />
+      </Provider>
+    )
+    expect(container.querySelector('.board_overlay span')).toBeNull()
+  })
+  it('host is told to press Start game', () => {
+    const { getAllByText } = render(
+      <Provider store={makeStore({ status: 'waiting' })}>
+        <Board />
+      </Provider>
+    )
+    expect(getAllByText('Press Start game when everyone is in.').length).toBeGreaterThan(0)
+  })
+
+  it('others are told who they wait for', () => {
+    const { getByText } = render(
+      <Provider store={makeStore({ status: 'game_over', owner: { id: 'x', name: 'alice' } })}>
+        <Board />
+      </Provider>
+    )
+    expect(getByText('Waiting for alice to start.')).toBeTruthy()
   })
 })

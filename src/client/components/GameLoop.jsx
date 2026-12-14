@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { pos$, rot$ } from "../streams.js";
-import { can_move, place_piece,  init_new_piece, rotate_piece }
+import { fits, place_piece, init_new_piece, rotate_piece, hard_drop }
   from "../utils/move_piece.js";
 import { DOWN, WIDTH, tetrisGravityFrames, LOCK, RIGHT, LEFT, ROT, FALL }
   from "../../common/constants.js";
@@ -19,15 +19,15 @@ export const apply_key = () => {
     keys$(keys$().slice(1));
     switch (key) {
       case RIGHT:
-        if (can_move(pos$() + 1, RIGHT, rot$()))
+        if (fits(pos$() + 1, RIGHT, rot$()))
           pos$(pos$() + 1);
         break;
       case LEFT:
-        if (can_move(pos$() - 1, LEFT, rot$()))
+        if (fits(pos$() - 1, LEFT, rot$()))
           pos$(pos$() - 1);
         break;
       case DOWN:
-        if (can_move(pos$() + WIDTH, DOWN, rot$())) {
+        if (fits(pos$() + WIDTH, DOWN, rot$())) {
           state$(PieceState.FALLING);
           lock_count$(0);
           fall_count$(0);
@@ -39,11 +39,7 @@ export const apply_key = () => {
         rotate_piece();
         break;
       case FALL:
-        let dist = 0;
-        while (can_move(pos$() + WIDTH * dist, DOWN, rot$()))
-          ++dist;
-        pos$(pos$() + WIDTH * (dist - 1));
-        place_piece();
+        hard_drop();
         break;
       default:
         break;
@@ -55,7 +51,7 @@ const lock_state = () => {
   lock_count$(lock_count$() + 1);
   if (lock_count$() === LOCK) {
     lock_count$(0);
-    if (can_move(pos$() + WIDTH, DOWN, rot$())) {
+    if (fits(pos$() + WIDTH, DOWN, rot$())) {
       fall_count$(0);
       pos$(pos$() + WIDTH);
       state$(PieceState.FALLING);
@@ -67,10 +63,10 @@ const falling_state = () => {
   fall_count$(fall_count$() + 1);
   const frames = tetrisGravityFrames[store.getState().game_state.level];
   if (fall_count$() === frames) {
-    if (can_move(pos$() + WIDTH, DOWN, rot$())) {
+    if (fits(pos$() + WIDTH, DOWN, rot$())) {
       fall_count$(0);
       pos$(pos$() + WIDTH);
-      if (!can_move(pos$() + WIDTH, DOWN, rot$())) {
+      if (!fits(pos$() + WIDTH, DOWN, rot$())) {
         state$(PieceState.LOCKED);
         lock_count$(0);
       }

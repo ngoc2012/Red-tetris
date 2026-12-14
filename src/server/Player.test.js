@@ -1,5 +1,5 @@
-import { expect, describe, it, beforeEach, vi } from 'vitest'
-import { Player } from "./Player.js";
+import { expect, describe, it } from 'vitest'
+import { Player, check_name } from "./Player.js";
 
 describe('Player', () => {
   it("should initialize with the correct name and room", () => {
@@ -37,4 +37,10 @@ describe('Player', () => {
     });
   });
   
+  it("check_name rejects non-strings, empty and too-long names", () => {
+    expect(check_name(undefined)).toBe(false);
+    expect(check_name("")).toBe(false);
+    expect(check_name("a".repeat(17))).toBe(false);
+    expect(check_name("a".repeat(16))).toBe(true);
+  });
 });

@@ -60,8 +60,7 @@ export const useKeyboard = () => {
           y: event.touches[0].clientY
         }
       }); };
-    const onTouchEnd = (event) => {
-      // event.preventDefault();
+    const onTouchEnd = () => {
       const deltaX = touche$().end.x - touche$().start.x;
       const deltaY = touche$().end.y - touche$().start.y;
       if (Math.abs(deltaX) > Math.abs(deltaY)) {

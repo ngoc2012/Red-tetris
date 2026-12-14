@@ -1,3 +1,5 @@
+import '@fontsource-variable/rubik'
+import '@fontsource/rubik-mono-one'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 // import './index.css'

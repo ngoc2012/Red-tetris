@@ -1,4 +1,4 @@
-import { Player } from "./Player.js";
+import { Player, check_name } from "./Player.js";
 import { Room } from "./Room.js";
 import { Status } from "../common/enums.js";
 import { loginfo } from "./log.js";
@@ -8,61 +8,96 @@ import { give_pieces } from "./game.js";
 import { save_score } from "./game.js";
 import { game_end } from "./game.js";
 
+const RESERVED_ROOMS = ["lobby"];
+
+export const check_room_name = (room_id) =>
+  check_name(room_id) && !RESERVED_ROOMS.includes(room_id);
+
+const noop = () => {};
 
 export function socket_init(io) {
-  console.log("Initializing socket.io...");
+  loginfo("Initializing socket.io...");
   io.on("connection", (socket) => {
     loginfo("Socket connected: " + socket.id);
-    console.log("Socket connected: " + socket.id);
     socket.emit("connected", { id: socket.id });
     socket.join("lobby");
     players.set(socket.id, new Player());
 
-    socket.on("rename", ({ new_name }, callback) => {
+    const current_room = () => {
+      const player = players.get(socket.id);
+      if (!player || !rooms.has(player.room)) return null;
+      return rooms.get(player.room);
+    };
+
+    socket.on("rename", ({ new_name } = {}, callback = noop) => {
       callback({ success: players.get(socket.id).rename(new_name) });
     });
 
-    socket.on("new_room", (callback) => {
-      const room_id = Room.count();
-      // console.log("new_room", room_id);
-      rooms.set(room_id, new Room(io, socket.id));
-      // console.log("rooms", rooms);
+    socket.on("new_room", (callback = noop) => {
+      const room_id = Room.next_free_id(rooms);
+      rooms.set(room_id, new Room(io, socket.id, room_id));
       callback({ success: true, room_id: room_id });
       io.to("lobby").emit("room_update");
     });
 
-    socket.on("join_room", (room_id, callback) => {
-      // console.log("join_room", room_id);
-      if (!rooms.has(room_id) || rooms.get(room_id).status === Status.PLAYING) {
-        callback({ success: false });
+    // URL: /<room>/<player_name> -> join the room, creating it if needed.
+    // The first player in a room becomes its owner.
+    socket.on("join_room", (payload, callback = noop) => {
+      const { room_id, name } =
+        payload && typeof payload === "object" ? payload : { room_id: payload };
+      const player = players.get(socket.id);
+      if (!check_room_name(room_id)) {
+        callback({ success: false, error: "Invalid room name" });
         return;
       }
+      if (name !== undefined && !check_name(name)) {
+        callback({ success: false, error: "Invalid player name" });
+        return;
+      }
+      if (rooms.has(room_id) && rooms.get(room_id).status === Status.PLAYING) {
+        callback({ success: false, error: "Game already in progress" });
+        return;
+      }
+      if (
+        rooms.has(room_id) &&
+        rooms.get(room_id).has_name(name ?? player.name)
+      ) {
+        callback({ success: false, error: "Name already taken in this room" });
+        return;
+      }
+      if (rooms.has(player.room) && player.room !== room_id) {
+        leave_room(io, socket, player.room);
+      }
+      if (name !== undefined) player.rename(name);
+      if (!rooms.has(room_id)) {
+        rooms.set(room_id, new Room(io, socket.id, room_id));
+      }
       const room = rooms.get(room_id);
+      if (room.deleteTimeout) {
+        clearTimeout(room.deleteTimeout);
+        room.deleteTimeout = null;
+      }
       join_room(socket, room_id);
       callback({ success: true, room: room.get_info() });
+      io.to("lobby").emit("room_update");
     });
 
     socket.on("leave_room", (room_id) => {
-      // console.log("leave_room", room_id);
-      if (room_id >= 0 && rooms.has(room_id)) {
+      if (rooms.has(room_id)) {
         leave_room(io, socket, room_id);
         players.get(socket.id).room = "lobby";
         socket.join("lobby");
+        io.to("lobby").emit("room_update");
       }
     });
 
-    socket.on("room_list", (callback) => {
-      callback(
-        [...rooms].reduce(
-          (acc, p) => [...acc, { id: p[0], status: p[1].status }],
-          []
-        )
-      );
+    socket.on("room_list", (callback = noop) => {
+      callback([...rooms].map(([id, room]) => ({ id, status: room.status })));
     });
 
-    socket.on("game_start", (room_id, callback) => {
+    socket.on("game_start", (room_id, callback = noop) => {
       const room = rooms.get(room_id);
-      if (room.owner === socket.id && !room.is_playing) {
+      if (room && room.owner === socket.id && !room.is_playing) {
         room.start_game(io);
         io.to(room_id).emit("game_prep");
         io.to("lobby").emit("room_update");
@@ -76,35 +111,27 @@ export function socket_init(io) {
 
     socket.on("gamemode", (gamemode, room_id) => {
       const room = rooms.get(room_id);
-      if (room.owner === socket.id) {
+      if (room && room.owner === socket.id && !room.is_playing) {
         room.gamemode = gamemode;
         io.to(room_id).emit("gamemode", gamemode);
       }
     });
 
-    socket.on("spectrums", (callback) => {
-      if (!players.has(socket.id)) {
+    socket.on("spectrums", (callback = noop) => {
+      const room = current_room();
+      if (!room || room.players.size < 2) {
         callback(null);
         return;
       }
-      const room_id = players.get(socket.id).room;
-      if (room_id < 0 || !rooms.has(room_id)) {
-        callback(null);
-        return;
-      }
-      const spec = rooms.get(room_id).spectrums(socket.id);
-      if (rooms.get(room_id).players.size < 2) {
-        callback(null);
-      }
-      callback(spec);
+      callback(room.spectrums(socket.id));
     });
 
-    socket.on("board_update", ({ spectrum, penalty }) => {
-      const room_id = players.get(socket.id).room;
-      const room = rooms.get(room_id);
+    socket.on("board_update", ({ spectrum, penalty } = {}) => {
+      const room = current_room();
       if (!room) return;
       const player = room.update_spectrum(socket.id, spectrum, penalty);
-      socket.to(room_id).emit("spectrum", {
+      if (!player) return;
+      socket.to(room.id).emit("spectrum", {
         id: socket.id,
         name: players.get(socket.id).name,
         score: player.score,
@@ -114,57 +141,51 @@ export function socket_init(io) {
     });
 
     socket.on("game_over", (room_id) => {
-      console.log("game_over received", socket.id, room_id);
       const room = rooms.get(room_id);
       if (!room) return;
       const score = room.get_score(socket.id);
       room.game_over(socket.id);
-      console.log(rooms);
-      console.log("game_over", socket.id, room_id);
       game_end(io, room_id);
       loginfo(`${socket.id} has topped out with score ${score}`);
       save_score(socket.id, score, room_id, "game_over");
     });
 
     socket.on("cleared_a_line", (rows_cleared) => {
-      const room_id = players.get(socket.id).room;
-      const score = rooms
-        .get(room_id)
-        .update_score(
-          socket.id,
-          Math.max(0, 200 * rows_cleared - 100 + 100 * (rows_cleared === 4))
-        );
-      rooms.get(room_id).clear_rows(rows_cleared);
+      const room = current_room();
+      if (!room || !Number.isInteger(rows_cleared) || rows_cleared < 1) return;
+      const score = room.update_score(
+        socket.id,
+        Math.max(0, 200 * rows_cleared - 100 + 100 * (rows_cleared === 4))
+      );
+      room.clear_rows(rows_cleared);
 
-      io.to(room_id).emit("score_update", {
+      io.to(room.id).emit("score_update", {
         id: socket.id,
         score: score,
       });
 
       if (rows_cleared > 1) {
-        socket.to(room_id).emit("penalty", rows_cleared - 1);
+        socket.to(room.id).emit("penalty", rows_cleared - 1);
         loginfo(
-          `all players receive ${rows_cleared - 1} garbage rows from ${
-            socket.id
-          }`
+          `all players receive ${rows_cleared - 1} garbage rows from ${socket.id}`
         );
       }
     });
 
     socket.on("next_piece", () => {
-      const room_id = players.get(socket.id).room;
-      if (!room_id) return;
-      give_pieces(io, room_id, 1);
+      const room = current_room();
+      if (!room) return;
+      give_pieces(io, room.id, 1);
     });
 
     socket.on("disconnecting", () => {
-      if (players.get(socket.id).room >= 0)
-        leave_room(io, socket, players.get(socket.id).room);
+      const room = current_room();
+      if (room) leave_room(io, socket, room.id);
     });
 
     socket.on("disconnect", () => {
-      console.log("User disconnected:", socket.id);
+      loginfo("User disconnected: " + socket.id);
       players.delete(socket.id);
     });
   });
-};
+}

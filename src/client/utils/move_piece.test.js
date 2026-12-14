@@ -1,165 +1,137 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { WIDTH, BUFFER } from '../../common/constants.js'
+import { WIDTH } from '../../common/constants.js'
 import { PieceState } from '../../common/enums.js'
+import { empty_board, PENALTY, can_move } from './tetris.js'
 
-let mockPiece = 'T'
-let mockRot = 0
-let mockPos = 3
-let mockNextPieces = ['I', 'S']
-let mockFallCount = 0
-let mockLockCount = 0
-let mockState = PieceState.FALLING
-let mockBoard = Array.from({ length: (20 + BUFFER) * WIDTH }).fill('')
-
-const mockDispatch = vi.fn()
+const { s, stream } = vi.hoisted(() => {
+  const s = {}
+  const stream = (key) => (v) => { if (v !== undefined) s[key] = v; return s[key] }
+  return { s, stream }
+})
+const mockDispatch = vi.fn((action) => {
+  if (action.type === 'game_state/setBoard') s.board = action.payload
+  if (action.type === 'game_state/setStatus') s.status = action.payload
+})
 const mockEmit = vi.fn()
+const mockPlay = vi.fn(() => Promise.resolve())
 
 vi.mock('../streams.js', () => ({
-  piece$: (v) => { if (v !== undefined) mockPiece = v; return mockPiece },
-  rot$: (v) => { if (v !== undefined) mockRot = v; return mockRot },
-  pos$: (v) => { if (v !== undefined) mockPos = v; return mockPos },
-  next_pieces$: (v) => { if (v !== undefined) mockNextPieces = v; return mockNextPieces },
-  fall_count$: (v) => { if (v !== undefined) mockFallCount = v; return mockFallCount },
-  lock_count$: (v) => { if (v !== undefined) mockLockCount = v; return mockLockCount },
-  state$: (v) => { if (v !== undefined) mockState = v; return mockState },
+  piece$: stream('piece'),
+  rot$: stream('rot'),
+  pos$: stream('pos'),
+  next_pieces$: stream('next'),
+  fall_count$: stream('fall'),
+  lock_count$: stream('lock'),
+  state$: stream('state'),
 }))
-
-vi.mock('../socket.js', () => ({
-  default: { emit: (...args) => mockEmit(...args) },
-}))
-
+vi.mock('../socket.js', () => ({ default: { emit: (...a) => mockEmit(...a) } }))
 vi.mock('../store.js', () => ({
   store: {
-    dispatch: (...args) => mockDispatch(...args),
-    getState: () => ({
-      game_state: { board: mockBoard, status: 'playing' },
-    }),
+    dispatch: (...a) => mockDispatch(...a),
+    getState: () => ({ game_state: { board: s.board, status: s.status } }),
   },
   setStatus: (v) => ({ type: 'game_state/setStatus', payload: v }),
   setBoard: (v) => ({ type: 'game_state/setBoard', payload: v }),
 }))
 
-vi.mock('./utils.js', () => ({
-  block_to_board: (pos, col, row) => [
-    ((pos % 10) + col) % 10,
-    Math.floor(pos / 10) + row + ((pos % 10) + col >= 10),
-  ],
-  add_block_to_board: vi.fn(),
-  clear_full_rows: vi.fn(() => 0),
-  next_rot: vi.fn(() => (mockRot + 1) % 4),
-}))
+import {
+  fits, init_new_piece, place_piece, rotate_piece, hard_drop, receive_penalty,
+} from './move_piece.js'
 
-import { init_new_piece, place_piece, can_move } from './move_piece.js'
-import { add_block_to_board, clear_full_rows } from './utils.js'
+const fill_row = (b, r) => b.map((c, i) => (Math.floor(i / WIDTH) === r ? 'T' : c))
 
-describe('move_piece', () => {
+describe('move_piece (side-effect layer)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockPiece = 'T'
-    mockRot = 0
-    mockPos = 3
-    mockNextPieces = ['I', 'S']
-    mockFallCount = 0
-    mockLockCount = 0
-    mockState = PieceState.FALLING
-    mockBoard = Array.from({ length: (20 + BUFFER) * WIDTH }).fill('')
+    Object.assign(s, {
+      piece: 'O', rot: 0, pos: 3, next: ['I', 'S'], fall: 5, lock: 5,
+      state: PieceState.LOCKED, board: empty_board(), status: 'playing',
+    })
+    globalThis.Audio = vi.fn(function () { return { play: mockPlay } })
   })
 
-  describe('init_new_piece', () => {
-    it('resets fall and lock counts to 0', () => {
-      mockFallCount = 10
-      mockLockCount = 5
-      init_new_piece()
-      expect(mockFallCount).toBe(0)
-      expect(mockLockCount).toBe(0)
-    })
+  it('fits delegates to can_move with current state', () => {
+    expect(fits(3, 0, 0)).toBe(true)
+    expect(fits(1000, 0, 0)).toBe(false)
+  })
 
-    it('sets pos to 3 and rot to 0', () => {
-      mockPos = 50
-      mockRot = 2
-      init_new_piece()
-      expect(mockPos).toBe(3)
-      expect(mockRot).toBe(0)
-    })
-
-    it('takes the first piece from next_pieces', () => {
-      mockNextPieces = ['I', 'S', 'T']
-      init_new_piece()
-      expect(mockPiece).toBe('I')
-      expect(mockNextPieces).toEqual(['S', 'T'])
-    })
-
-    it('sets state to FALLING', () => {
-      mockState = PieceState.LOCKED
-      init_new_piece()
-      expect(mockState).toBe(PieceState.FALLING)
-    })
-
-    it('emits next_piece to server', () => {
-      init_new_piece()
-      expect(mockEmit).toHaveBeenCalledWith('next_piece')
-    })
+  it('init_new_piece takes the next piece and asks the server for one more', () => {
+    init_new_piece()
+    expect(s.piece).toBe('I')
+    expect(s.next).toEqual(['S'])
+    expect(s.pos).toBe(3)
+    expect(s.rot).toBe(0)
+    expect(s.fall).toBe(0)
+    expect(s.lock).toBe(0)
+    expect(s.state).toBe(PieceState.FALLING)
+    expect(mockEmit).toHaveBeenCalledWith('next_piece')
   })
 
   describe('place_piece', () => {
-    it('calls add_block_to_board and clear_full_rows', () => {
+    it('writes the piece and spawns the next one', () => {
+      s.pos = 183
       place_piece()
-      expect(add_block_to_board).toHaveBeenCalled()
-      expect(clear_full_rows).toHaveBeenCalled()
+      expect(s.board.filter((c) => c === 'O')).toHaveLength(4)
+      expect(s.piece).toBe('I')
+      expect(mockEmit).not.toHaveBeenCalledWith('cleared_a_line', expect.anything())
     })
 
-    it('dispatches game_over when piece is in buffer zone', () => {
-      // Put a block in the buffer zone
-      mockBoard = Array.from({ length: (20 + BUFFER) * WIDTH }).fill('')
-      mockBoard[0] = 'T'
+    it('reports cleared lines and plays a sound', () => {
+      // two bottom rows: row 21 full except cols 4,5 ; O at bottom fills them
+      s.board = fill_row(empty_board(), 21).map((c, i) => (i === 214 || i === 215 ? '' : c))
+      s.board = s.board.map((c, i) => (i === 204 || i === 205 ? '' : c))
+      s.pos = 203
       place_piece()
-      expect(mockDispatch).toHaveBeenCalledWith({
-        type: 'game_state/setStatus',
-        payload: 'game_over',
-      })
+      expect(mockEmit).toHaveBeenCalledWith('cleared_a_line', 1)
+      expect(mockPlay).toHaveBeenCalled()
     })
 
-    it('emits cleared_a_line when rows are cleared', () => {
-      clear_full_rows.mockReturnValueOnce(2)
-      // Mock audio element
-      const mockAudio = { muted: true, play: vi.fn(() => Promise.resolve()) }
-      vi.spyOn(document, 'getElementById').mockReturnValue(mockAudio)
-
+    it('sets game_over when the buffer zone is reached', () => {
+      s.pos = 3
       place_piece()
-      expect(mockEmit).toHaveBeenCalledWith('cleared_a_line', 2)
+      expect(s.status).toBe('game_over')
+      expect(mockEmit).not.toHaveBeenCalledWith('next_piece')
     })
 
-    it('calls init_new_piece after placing (no game over)', () => {
-      // After place_piece, init_new_piece is called which emits "next_piece"
-      place_piece()
-      expect(mockEmit).toHaveBeenCalledWith('next_piece')
+    it('works without Audio support', () => {
+      delete globalThis.Audio
+      s.board = fill_row(empty_board(), 21).map((c, i) => (i === 214 || i === 215 ? '' : c))
+      s.board = s.board.map((c, i) => (i === 204 || i === 205 ? '' : c))
+      s.pos = 203
+      expect(() => place_piece()).not.toThrow()
     })
   })
 
-  describe('can_move', () => {
-    it('returns true for valid position on empty board', () => {
-      mockPiece = 'O'
-      mockRot = 0
-      mockPos = BUFFER * WIDTH + 3
-      const result = can_move(BUFFER * WIDTH + 3, 0, 0)
-      expect(result).toBe(true)
-    })
+  it('rotate_piece updates pos and rot streams', () => {
+    s.piece = 'T'
+    s.pos = 43
+    rotate_piece()
+    expect(s.rot).toBe(1)
+  })
 
-    it('returns false when piece would go below the board', () => {
-      mockPiece = 'O'
-      // Position at the very bottom
-      const bottomPos = (20 + BUFFER) * WIDTH + 3
-      const result = can_move(bottomPos, 0, 0)
-      expect(result).toBe(false)
-    })
+  it('hard_drop lands the piece on the floor', () => {
+    s.pos = 43
+    hard_drop()
+    expect(s.board[214]).toBe('O')
+    expect(s.board[215]).toBe('O')
+  })
 
-    it('returns false when position is occupied', () => {
-      mockPiece = 'O'
-      mockBoard = Array.from({ length: (20 + BUFFER) * WIDTH }).fill('')
-      // Fill the area where the piece would go
-      mockBoard[BUFFER * WIDTH + 4] = 'T'
-      const result = can_move(BUFFER * WIDTH + 3, 0, 0)
-      expect(result).toBe(false)
+  describe('receive_penalty', () => {
+    it('ignores 0 rows', () => {
+      receive_penalty(0)
+      expect(mockDispatch).not.toHaveBeenCalled()
+    })
+    it('ignores penalties when not playing', () => {
+      s.status = 'waiting'
+      receive_penalty(2)
+      expect(mockDispatch).not.toHaveBeenCalled()
+    })
+    it('adds penalty rows and lifts the falling piece', () => {
+      s.pos = 193 // O on the two bottom rows
+      receive_penalty(2)
+      expect(s.board.slice(-2 * WIDTH).every((c) => c === PENALTY)).toBe(true)
+      expect(can_move(s.board, 'O', s.pos, 0, 0)).toBe(true)
+      expect(s.pos).toBeLessThan(193)
     })
   })
 })

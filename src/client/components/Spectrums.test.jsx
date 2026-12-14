@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, act } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const socketListeners = {}
@@ -64,5 +64,10 @@ describe('Spectrums component', () => {
     })
     const { container } = render(<Spectrums />)
     expect(container.querySelector('.spectrum_list')).toBeTruthy()
+  })
+
+  it('says when nobody else is in the room', () => {
+    render(<Spectrums />)
+    expect(screen.getAllByText(/Nobody else here yet/).length).toBeGreaterThan(0)
   })
 })

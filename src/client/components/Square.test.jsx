@@ -29,4 +29,11 @@ describe('Square component', () => {
     expect(div).toBeTruthy()
     expect(div.classList.contains('empty')).toBe(true)
   })
+
+  it('renders a ghost cell with the piece color', () => {
+    const { container } = render(<Square ghost="T" />)
+    const div = container.querySelector('.cell')
+    expect(div.classList.contains('ghost')).toBe(true)
+    expect(div.classList.contains('T')).toBe(true)
+  })
 })

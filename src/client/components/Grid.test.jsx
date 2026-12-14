@@ -67,4 +67,22 @@ describe('Grid component', () => {
     // O piece has 4 filled cells in its rotation 0
     expect(filled.length).toBe(4)
   })
+
+  it('shows a ghost of the piece where it will land', () => {
+    const { container } = render(
+      <Grid board={emptyBoard} gamemode={Gamemode.NORMAL} piece="O" pos={3} rot={0} />
+    )
+    const ghosts = container.querySelectorAll('.ghost.O')
+    expect(ghosts.length).toBe(4)
+    // the ghost sits on the bottom row
+    const cells = [...container.querySelectorAll('.cell')]
+    expect(cells.slice(-WIDTH).some((c) => c.classList.contains('ghost'))).toBe(true)
+  })
+
+  it('no ghost without a piece', () => {
+    const { container } = render(
+      <Grid board={emptyBoard} gamemode={Gamemode.NORMAL} piece="" pos={3} rot={0} />
+    )
+    expect(container.querySelectorAll('.ghost').length).toBe(0)
+  })
 })

@@ -1,9 +1,9 @@
 import { useEffect } from "react";
 import socket from "../socket.js";
-import { setGamemode, setLevel, setMode, setStatus } from "../store.js";
+import { setGamemode, setLevel, setMode, setOwner, setStatus } from "../store.js";
 import { reset } from "../utils/utils.js";
 import { next_pieces$ } from "../streams.js";
-import { add_penalty } from "../utils/utils.js";
+import { receive_penalty } from "../utils/move_piece.js";
 import { store } from "../store.js";
 
 
@@ -22,6 +22,10 @@ export const useGameConnect = () => {
   };
 
   const game_over = () => {};
+
+  const update_owner = (owner) => {
+    store.dispatch(setOwner(owner));
+  };
 
   const game_win = () => {
     console.log("GG");
@@ -46,18 +50,20 @@ export const useGameConnect = () => {
     socket.on("game_over", game_over);
     socket.on("game_win", game_win);
     socket.on("next_piece", receive_next_piece);
-    socket.on("penalty", add_penalty);
+    socket.on("penalty", receive_penalty);
     socket.on("level", update_level);
     socket.on("gamemode", change_gamemode);
+    socket.on("owner", update_owner);
     return () => {
       socket.off("game_prep", game_prep);
       socket.off("game_start", game_start);
       socket.off("game_over", game_over);
       socket.off("game_win", game_win);
       socket.off("next_piece", receive_next_piece);
-      socket.off("penalty", add_penalty);
+      socket.off("penalty", receive_penalty);
       socket.off("level", update_level);
       socket.off("gamemode", change_gamemode);
+      socket.off("owner", update_owner);
     };
   }, []);
 

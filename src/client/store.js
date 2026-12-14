@@ -1,6 +1,5 @@
 import { configureStore, createSlice } from "@reduxjs/toolkit";
 import { createLogger } from "redux-logger";
-import { thunk } from "redux-thunk";
 
 import { storeStateMiddleWare } from "./storeStateMiddleWare.js";
 import { BUFFER, LENGTH, WIDTH } from "../common/constants.js";
@@ -13,6 +12,7 @@ const initialState = {
   },
   game_state: {
     room_id: -1,
+    owner: { id: null, name: null },
     status: "waiting",
     mode: Mode.SINGLE,
     gamemode: Gamemode.NORMAL,
@@ -46,6 +46,9 @@ const game_stateSlice = createSlice({
     },
     setScore: (state, action) => {
       state.score = action.payload;
+    },
+    setOwner: (state, action) => {
+      state.owner = action.payload ?? { id: null, name: null };
     },
     setRoomId: (state, action) => {
       state.room_id = action.payload;
@@ -82,6 +85,7 @@ export const {
   setGamemode,
   setLevel,
   setRoomId,
+  setOwner,
   setBoard,
   setScore,
   resetBoard,

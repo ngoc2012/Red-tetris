@@ -21,13 +21,16 @@ vi.mock('../store.js', () => ({
   setMode: (v) => ({ type: 'game_state/setMode', payload: v }),
   setGamemode: (v) => ({ type: 'game_state/setGamemode', payload: v }),
   setLevel: (v) => ({ type: 'game_state/setLevel', payload: v }),
+  setOwner: (v) => ({ type: 'game_state/setOwner', payload: v }),
 }))
 
 const mockReset = vi.fn()
 const mockAddPenalty = vi.fn()
 vi.mock('../utils/utils.js', () => ({
   reset: (...args) => mockReset(...args),
-  add_penalty: (...args) => mockAddPenalty(...args),
+}))
+vi.mock('../utils/move_piece.js', () => ({
+  receive_penalty: (...args) => mockAddPenalty(...args),
 }))
 
 let mockNextPiecesValue = []
@@ -50,7 +53,7 @@ describe('useGameConnect', () => {
 
   it('registers all socket listeners on mount', () => {
     renderHook(() => useGameConnect())
-    const events = ['game_prep', 'game_start', 'game_over', 'game_win', 'next_piece', 'penalty', 'level', 'gamemode']
+    const events = ['game_prep', 'game_start', 'game_over', 'game_win', 'next_piece', 'penalty', 'level', 'gamemode', 'owner']
     events.forEach((event) => {
       expect(mockOn).toHaveBeenCalledWith(event, expect.any(Function))
     })
@@ -59,7 +62,7 @@ describe('useGameConnect', () => {
   it('unregisters all socket listeners on unmount', () => {
     const { unmount } = renderHook(() => useGameConnect())
     unmount()
-    const events = ['game_prep', 'game_start', 'game_over', 'game_win', 'next_piece', 'penalty', 'level', 'gamemode']
+    const events = ['game_prep', 'game_start', 'game_over', 'game_win', 'next_piece', 'penalty', 'level', 'gamemode', 'owner']
     events.forEach((event) => {
       expect(mockOff).toHaveBeenCalledWith(event, expect.any(Function))
     })
@@ -112,9 +115,15 @@ describe('useGameConnect', () => {
     expect(mockDispatch).toHaveBeenCalledWith({ type: 'game_state/setLevel', payload: 7 })
   })
 
-  it('penalty calls add_penalty', () => {
+  it('penalty calls receive_penalty', () => {
     renderHook(() => useGameConnect())
     act(() => { socketListeners['penalty'](2) })
     expect(mockAddPenalty).toHaveBeenCalledWith(2)
+  })
+  it('owner updates the room owner', () => {
+    renderHook(() => useGameConnect())
+    const handler = mockOn.mock.calls.find(([e]) => e === 'owner')[1]
+    handler({ id: 's2', name: 'bob' })
+    expect(mockDispatch).toHaveBeenCalledWith({ type: 'game_state/setOwner', payload: { id: 's2', name: 'bob' } })
   })
 })

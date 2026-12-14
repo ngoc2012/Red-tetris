@@ -1,24 +1,31 @@
-import {
-  BUFFER,
-  LEFT,
-  RIGHT,
-  ROT,
-  WIDTH,
-  LENGTH,
-} from "../../common/constants.js";
-import { PieceState } from "../../common/enums.js";
-import { tetrominoes } from "../../common/tetrominoes.js";
+// Side-effect layer: reads the current state (store + streams), calls the
+// pure functions from tetris.js, then writes the results back.
+import { PieceState, Status } from "../../common/enums.js";
 import { next_pieces$, fall_count$, lock_count$,
   piece$, pos$, rot$, state$ } from "../streams.js";
 import socket from "../socket.js";
-import { setStatus } from "../store.js";
+import { store, setBoard, setStatus } from "../store.js";
 import {
-  block_to_board,
+  can_move,
+  rotate,
+  drop_pos,
   add_block_to_board,
   clear_full_rows,
-  next_rot,
-} from "./utils.js";
-import { store } from "../store.js";
+  add_penalty,
+  lift_piece,
+  is_topped_out,
+} from "./tetris.js";
+
+const current_board = () => store.getState().game_state.board;
+
+const play_clear_sound = () => {
+  if (typeof Audio === "undefined") return;
+  const audio = new Audio(`${import.meta.env.BASE_URL}tetris-line-clear-sound.mp3`);
+  audio.play().catch(() => {});
+};
+
+export const fits = (pos, direction, rotation) =>
+  can_move(current_board(), piece$(), pos, direction, rotation);
 
 export const init_new_piece = () => {
   fall_count$(0);
@@ -32,81 +39,34 @@ export const init_new_piece = () => {
 };
 
 export const place_piece = () => {
-  add_block_to_board();
-  const rowsCleared = clear_full_rows();
-  const board = store.getState().game_state.board;
-  if (board.some((v, i) => i < BUFFER * WIDTH && v != "")) {
+  const placed = add_block_to_board(current_board(), piece$(), pos$(), rot$());
+  const { board, cleared } = clear_full_rows(placed);
+  store.dispatch(setBoard(board));
+  if (is_topped_out(board)) {
     store.dispatch(setStatus("game_over"));
     return;
   }
-  if (rowsCleared > 0) {
-    const audio = document.getElementById('cl-music');
-    audio.muted = false;
-    audio.play().catch(e => console.log("Audio play failed:", e));
-    socket.emit("cleared_a_line", rowsCleared);
+  if (cleared > 0) {
+    play_clear_sound();
+    socket.emit("cleared_a_line", cleared);
   }
   init_new_piece();
 };
 
 export const rotate_piece = () => {
-  // rotation
-  if (can_move(pos$(), ROT, next_rot())) {
-    rot$(next_rot());
-  } else if (
-    // wall kick right
-    can_move(pos$() + 1, RIGHT | ROT, next_rot())
-  ) {
-    pos$(pos$() + 1);
-    rot$(next_rot());
-  } else if (
-    // wall kick left
-    can_move(pos$() - 1, LEFT | ROT, next_rot())
-  ) {
-    pos$(pos$() - 1);
-    rot$(next_rot());
-  } else if (piece$() === "I") {
-    // I piece specific wall kicks
-    if (rot$() === 1 && can_move(pos$() + 2, RIGHT | ROT, next_rot())) {
-      pos$(pos$() + 2);
-      rot$(next_rot());
-    } else if (
-      rot$() === 3 &&
-      can_move(pos$() - 2, LEFT | ROT, next_rot())
-    ) {
-      pos$(pos$() - 2);
-      rot$(next_rot());
-    }
-  }
+  const { pos, rot } = rotate(current_board(), piece$(), pos$(), rot$());
+  pos$(pos);
+  rot$(rot);
 };
 
-export const can_move = (pos, direction, rotation) => {
-  const board = store.getState().game_state.board;
-  const piece = Array.from(tetrominoes[piece$()][rotation]).flat(1);
-  // console.log(piece);
-  const center_col =
-    ((pos % WIDTH) + tetrominoes[piece$()][rotation].length / 2) % WIDTH;
-  return piece.every((v, i) => {
-    // console.log(v);
-    if (v === 1) {
-      const row = Math.floor(i / tetrominoes[piece$()][rotation].length);
-      const col = i % tetrominoes[piece$()][rotation].length;
-      const [board_col, board_row] = block_to_board(pos, col, row);
-      // console.log(
-      //   `piece: ${piece$()} row: ${row} col: ${col} 
-      // board_row: ${board_row} board_col: ${board_col}`
-      // );
-      if (
-        board_row >= LENGTH + BUFFER ||
-        board_col < 0 ||
-        (board_col === 0 && direction === RIGHT) ||
-        (board_col === 9 && direction === LEFT) ||
-        (Math.abs(board_col - center_col) > 4 && direction & ROT) ||
-        (board[board_row * WIDTH + board_col] != "" &&
-          board[board_row * WIDTH + board_col] != undefined)
-      ) {
-        return false;
-      }
-    }
-    return true;
-  });
+export const hard_drop = () => {
+  pos$(drop_pos(current_board(), piece$(), pos$(), rot$()));
+  place_piece();
+};
+
+export const receive_penalty = (rows) => {
+  if (rows <= 0 || store.getState().game_state.status !== Status.PLAYING) return;
+  const board = add_penalty(current_board(), rows);
+  store.dispatch(setBoard(board));
+  pos$(lift_piece(board, piece$(), pos$(), rot$()));
 };

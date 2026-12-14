@@ -2,7 +2,6 @@ import React from 'react'
 import { render } from '@testing-library/react'
 import { describe, it, expect } from 'vitest'
 import { SmallBoard } from './SmallBoard.jsx'
-import { tetrominoes } from '../../common/tetrominoes.js'
 
 describe('SmallBoard component', () => {
   it('renders 8 cells (2 rows x 4 cols)', () => {

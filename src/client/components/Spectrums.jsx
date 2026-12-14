@@ -7,8 +7,9 @@ export const Spectrums = () => {
   const [spectrums, setSpectrums] = useState({});
 
   const player_leave = (id) => {
-    const { [id]: v, ...newSpectrums } = spectrums;
-    setSpectrums(newSpectrums);
+    setSpectrums(Object.fromEntries(
+      Object.entries(spectrums).filter(([key]) => key !== id)
+    ));
   };
 
   const handleSpectrum = ({ id, name, score, spectrum, penalty }) => {
@@ -38,6 +39,9 @@ export const Spectrums = () => {
 
   return (
     <div className='spectrum_list'>
+      {Object.keys(spectrums).length === 0 && (
+        <p className='empty_note'>Nobody else here yet. Friends join with the same room in the URL.</p>
+      )}
       {Object.keys(spectrums).map((s) => (
         <Spectrum key={s} info={spectrums[s]} />
       ))}

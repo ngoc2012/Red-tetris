@@ -6,15 +6,10 @@
     <title>Red tetris</title>
     <link rel="icon" href="/favicon.ico" />
     <link rel="stylesheet" href="/style.css">
-
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap" rel="stylesheet">
   </head>
   <body>
     <div id="root"></div>
     <audio id="bg-music" src="/tetris.mp3" autoplay loop muted></audio>
-    <audio id="cl-music" src="/tetris-line-clear-sound.mp3" muted></audio>
     <script>
         document.addEventListener('click', () => {
             const audio = document.getElementById('bg-music');

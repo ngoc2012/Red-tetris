@@ -26,6 +26,8 @@ vi.mock('../store.js', () => ({
   setGamemode: (v) => ({ type: 'game_state/setGamemode', payload: v }),
   setMode: (v) => ({ type: 'game_state/setMode', payload: v }),
   setLevel: (v) => ({ type: 'game_state/setLevel', payload: v }),
+  setName: (v) => ({ type: 'player/setName', payload: v }),
+  setOwner: (v) => ({ type: 'game_state/setOwner', payload: v }),
 }))
 
 vi.mock('../utils/utils.js', () => ({
@@ -127,7 +129,7 @@ describe('Game component', () => {
       if (event === 'join_room') {
         callback({
           success: true,
-          room: { status: 'waiting', gamemode: Gamemode.ACCEL, mode: Mode.MULTI, level: 5 },
+          room: { status: 'waiting', gamemode: Gamemode.ACCEL, mode: Mode.MULTI, level: 5, owner: { id: 'o', name: 'alice' } },
         })
       }
     })
@@ -142,6 +144,34 @@ describe('Game component', () => {
     expect(mockDispatch).toHaveBeenCalledWith({ type: 'game_state/setGamemode', payload: Gamemode.ACCEL })
     expect(mockDispatch).toHaveBeenCalledWith({ type: 'game_state/setMode', payload: Mode.MULTI })
     expect(mockDispatch).toHaveBeenCalledWith({ type: 'game_state/setLevel', payload: 5 })
+    expect(mockDispatch).toHaveBeenCalledWith({ type: 'player/setName', payload: 'testplayer' })
+    expect(mockDispatch).toHaveBeenCalledWith({ type: 'game_state/setOwner', payload: { id: 'o', name: 'alice' } })
+  })
+
+  it('sends room and player name from the URL', () => {
+    mockEmit.mockImplementation(() => {})
+    render(
+      <Provider store={makeStore()}>
+        <Game />
+      </Provider>
+    )
+    expect(mockEmit).toHaveBeenCalledWith(
+      'join_room',
+      { room_id: '0', name: 'testplayer' },
+      expect.any(Function)
+    )
+  })
+
+  it('shows the server error when join fails', () => {
+    mockEmit.mockImplementation((event, payload, callback) => {
+      if (event === 'join_room') callback({ success: false, error: 'Invalid player name' })
+    })
+    render(
+      <Provider store={makeStore()}>
+        <Game />
+      </Provider>
+    )
+    expect(screen.getByText('Invalid player name')).toBeTruthy()
   })
 
   it('calls reset and emits leave_room on unmount', () => {

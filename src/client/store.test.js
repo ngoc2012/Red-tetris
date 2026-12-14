@@ -4,7 +4,7 @@ import { Mode, Gamemode } from '../common/enums.js'
 import {
   store,
   setStatus, setMode, setGamemode, setLevel,
-  setRoomId, setBoard, setScore, resetBoard,
+  setRoomId, setBoard, setScore, resetBoard, setOwner,
   setId, setName,
 } from './store.js'
 
@@ -57,6 +57,13 @@ describe('store', () => {
       store.dispatch(setScore(999))
       expect(store.getState().game_state.score).toBe(999)
       store.dispatch(setScore(0))
+    })
+
+    it('setOwner stores the room owner, and resets on empty payload', () => {
+      store.dispatch(setOwner({ id: 'a', name: 'alice' }))
+      expect(store.getState().game_state.owner).toEqual({ id: 'a', name: 'alice' })
+      store.dispatch(setOwner(undefined))
+      expect(store.getState().game_state.owner).toEqual({ id: null, name: null })
     })
 
     it('setRoomId updates room_id', () => {

@@ -83,6 +83,19 @@ describe('game', () => {
       expect(mockRoom.remove_player).toHaveBeenCalledWith('socket-1')
     })
 
+    it('tells the room who the owner is after someone leaves', () => {
+      const emit = vi.fn()
+      socket.to = vi.fn(() => ({ emit }))
+      rooms.set(0, {
+        remove_player: vi.fn(),
+        players: new Map([['socket-2', {}]]),
+        owner_info: { id: 'socket-2', name: 'bob' },
+        is_playing: false,
+      })
+      leave_room(io, socket, 0)
+      expect(emit).toHaveBeenCalledWith('owner', { id: 'socket-2', name: 'bob' })
+    })
+
     it('schedules room deletion when last player leaves', () => {
       vi.useFakeTimers()
       const mockRoom = {
