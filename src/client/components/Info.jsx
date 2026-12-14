@@ -1,5 +1,6 @@
 import { useSelector, useDispatch } from "react-redux";
 import { Spectrums } from "./Spectrums.jsx";
+import { Pieces } from "./Pieces.jsx";
 import socket from "../socket.js";
 import { Gamemode, Status } from "../../common/enums.js";
 import { setStatus } from "../store.js";
