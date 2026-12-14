@@ -1,6 +1,12 @@
 import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 import { Piece } from "./Piece.js"
 import { loginfo } from "./log.js";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const historyPath = path.join(__dirname, "../../history.json");
 
 
 export const players = new Map(); // Map<string,Player>
@@ -47,8 +53,8 @@ export const save_score = (socket, score, room_id, result) => {
   console.log("save_score", socket, score, room_id, result);
   if (score > 0) {
     let data = [];
-    if (fs.existsSync(__dirname + "/history.json")) {
-      data = JSON.parse(fs.readFileSync(__dirname + "/history.json", "utf-8"));
+    if (fs.existsSync(historyPath)) {
+      data = JSON.parse(fs.readFileSync(historyPath, "utf-8"));
     }
     const now = new Date();
     const formatted = now.toLocaleString("en-GB", {
@@ -61,7 +67,7 @@ export const save_score = (socket, score, room_id, result) => {
       score: score,
       result: result,
     });
-    fs.writeFileSync(__dirname + "/history.json", JSON.stringify(data, null, 2));
+    fs.writeFileSync(historyPath, JSON.stringify(data, null, 2));
   }
 };
 
