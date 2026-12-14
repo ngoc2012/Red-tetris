@@ -10,7 +10,7 @@ vi.mock('socket.io-client', () => ({
   })),
 }))
 
-vi.mock('./store.js', () => ({
+vi.mock('./state/store.js', () => ({
   setId: (v) => ({ type: 'player/setId', payload: v }),
   setScore: (v) => ({ type: 'game_state/setScore', payload: v }),
 }))

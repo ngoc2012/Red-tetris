@@ -6,6 +6,7 @@ import { Server as SocketIO } from "socket.io";
 import params from "../../params.js";
 import { socket_init } from "./socket.js";
 import { loginfo } from "./log.js";
+import { HISTORY_FILE } from "./rooms.js";
 import { player_stats, stats_for } from "../common/scores.js";
 
 const __dirname = process.cwd();
@@ -21,9 +22,8 @@ async function initApp(server, app, { host, port }) {
   app.use(express.static(path.join(__dirname, "dist")));
 
   const read_history = () => {
-    const file = path.join(__dirname, "history.json");
-    if (!fs.existsSync(file)) return [];
-    return JSON.parse(fs.readFileSync(file, "utf-8"));
+    if (!fs.existsSync(HISTORY_FILE)) return [];
+    return JSON.parse(fs.readFileSync(HISTORY_FILE, "utf-8"));
   };
 
   // Every saved game, newest first

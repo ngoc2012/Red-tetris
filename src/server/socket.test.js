@@ -6,7 +6,7 @@ vi.mock('./log.js', () => ({
   logerror: vi.fn(),
 }))
 
-vi.mock('./Player.js', () => ({
+vi.mock('./models/Player.js', () => ({
   Player: class {
     constructor() {
       this.name = 'player'
@@ -17,10 +17,10 @@ vi.mock('./Player.js', () => ({
   check_name: (n) => typeof n === 'string' && /^[a-zA-Z0-9]{1,16}$/.test(n),
 }))
 
-vi.mock('./Room.js', () => {
+vi.mock('./models/Game.js', () => {
   let counter = 0
   return {
-    Room: class {
+    Game: class {
       constructor(io, owner, id) {
         this.id = id ?? '0'
         this.owner = 'socket-1'
@@ -49,7 +49,7 @@ const { mockPlayers, mockRooms } = vi.hoisted(() => ({
   mockRooms: new Map(),
 }))
 
-vi.mock('./game.js', () => ({
+vi.mock('./rooms.js', () => ({
   players: mockPlayers,
   rooms: mockRooms,
   join_room: vi.fn(),
@@ -60,8 +60,8 @@ vi.mock('./game.js', () => ({
 }))
 
 import { socket_init } from './socket.js'
-import { Room } from './Room.js'
-import { join_room, leave_room, give_pieces, save_score, game_end } from './game.js'
+import { Game } from './models/Game.js'
+import { join_room, leave_room, give_pieces, save_score, game_end } from './rooms.js'
 
 describe('socket_init', () => {
   let io, socket, connectionHandler
@@ -240,7 +240,7 @@ describe('socket_init', () => {
 
   describe('game_start', () => {
     it('starts game if socket is owner', () => {
-      const room = new Room()
+      const room = new Game()
       mockRooms.set(0, room)
       const callback = vi.fn()
       socketListeners['game_start'](0, callback)
@@ -250,7 +250,7 @@ describe('socket_init', () => {
     })
 
     it('fails if socket is not owner', () => {
-      const room = new Room()
+      const room = new Game()
       room.owner = 'other-socket'
       mockRooms.set(0, room)
       const callback = vi.fn()
@@ -261,14 +261,14 @@ describe('socket_init', () => {
 
   describe('gamemode', () => {
     it('sets gamemode if socket is owner', () => {
-      const room = new Room()
+      const room = new Game()
       mockRooms.set(0, room)
       socketListeners['gamemode']('invis', 0)
       expect(room.gamemode).toBe('invis')
     })
 
     it('does not set gamemode if socket is not owner', () => {
-      const room = new Room()
+      const room = new Game()
       room.owner = 'other-socket'
       mockRooms.set(0, room)
       socketListeners['gamemode']('invis', 0)
@@ -292,7 +292,7 @@ describe('socket_init', () => {
     })
 
     it('returns spectrums for valid room', () => {
-      const room = new Room()
+      const room = new Game()
       room.players = new Map([['socket-1', {}], ['socket-2', {}]])
       mockPlayers.set('socket-1', { room: 0 })
       mockRooms.set(0, room)
@@ -304,7 +304,7 @@ describe('socket_init', () => {
 
   describe('board_update', () => {
     it('updates spectrum and emits to room', () => {
-      const room = new Room()
+      const room = new Game()
       mockPlayers.set('socket-1', { name: 'Alice', room: 0 })
       mockRooms.set(0, room)
       socketListeners['board_update']({ spectrum: [1, 2], penalty: 1 })
@@ -319,7 +319,7 @@ describe('socket_init', () => {
 
   describe('game_over', () => {
     it('calls room.game_over and game_end', () => {
-      const room = new Room()
+      const room = new Game()
       mockRooms.set(0, room)
       socketListeners['game_over'](0)
       expect(room.game_over).toHaveBeenCalledWith('socket-1')
@@ -335,7 +335,7 @@ describe('socket_init', () => {
 
   describe('cleared_a_line', () => {
     it('updates score and emits score_update', () => {
-      const room = new Room()
+      const room = new Game()
       mockPlayers.set('socket-1', { name: 'Alice', room: 0 })
       mockRooms.set(0, room)
       socketListeners['cleared_a_line'](1)
@@ -344,7 +344,7 @@ describe('socket_init', () => {
     })
 
     it('emits penalty for multi-row clears', () => {
-      const room = new Room()
+      const room = new Game()
       mockPlayers.set('socket-1', { name: 'Alice', room: 0 })
       mockRooms.set(0, room)
       socketListeners['cleared_a_line'](3)
@@ -353,7 +353,7 @@ describe('socket_init', () => {
     })
 
     it('ignores invalid row counts', () => {
-      const room = new Room()
+      const room = new Game()
       mockPlayers.set('socket-1', { name: 'Alice', room: 0 })
       mockRooms.set(0, room)
       socketListeners['cleared_a_line'](0)
@@ -362,7 +362,7 @@ describe('socket_init', () => {
     })
 
     it('calculates tetris bonus correctly', () => {
-      const room = new Room()
+      const room = new Game()
       mockPlayers.set('socket-1', { name: 'Alice', room: 0 })
       mockRooms.set(0, room)
       socketListeners['cleared_a_line'](4)
@@ -412,7 +412,7 @@ describe('socket_init', () => {
     })
 
     it('spectrums returns null once when alone in the room', () => {
-      const room = new Room()
+      const room = new Game()
       room.players = new Map([['socket-1', {}]])
       mockPlayers.set('socket-1', { room: 0 })
       mockRooms.set(0, room)
@@ -423,7 +423,7 @@ describe('socket_init', () => {
     })
 
     it('board_update ignores players not in the room', () => {
-      const room = new Room()
+      const room = new Game()
       room.update_spectrum = vi.fn(() => null)
       mockPlayers.set('socket-1', { name: 'A', room: 0 })
       mockRooms.set(0, room)

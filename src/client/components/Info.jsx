@@ -3,9 +3,9 @@ import { useDispatch, useSelector } from "react-redux";
 import { Link } from "react-router-dom";
 import { Gamemode, Status } from "../../common/enums.js";
 import socket from "../socket.js";
-import { setStatus } from "../store.js";
-import { basename$ } from "../streams.js";
-import { useOwner } from "../useOwner.js";
+import { setStatus } from "../state/store.js";
+import { basename$ } from "../state/streams.js";
+import { useOwner } from "../hooks/useOwner.js";
 import { Pieces } from "./Pieces.jsx";
 import { Spectrums } from "./Spectrums.jsx";
 

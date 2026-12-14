@@ -10,7 +10,7 @@ vi.mock('../socket.js', () => ({
   default: { emit: vi.fn() },
 }))
 
-vi.mock('../utils/tetris.js', async (importOriginal) => {
+vi.mock('../engine/tetris.js', async (importOriginal) => {
   const actual = await importOriginal()
   return {
     ...actual,
@@ -18,18 +18,18 @@ vi.mock('../utils/tetris.js', async (importOriginal) => {
   }
 })
 
-vi.mock('../useFlyd.js', () => ({
+vi.mock('../hooks/useFlyd.js', () => ({
   useFlyd: vi.fn((stream) => stream()),
 }))
 
-vi.mock('../streams.js', () => ({
+vi.mock('../state/streams.js', () => ({
   pos$: () => 3,
   rot$: () => 0,
   piece$: () => '',
 }))
 
 import socket from '../socket.js'
-import { board_to_spectrum } from '../utils/tetris.js'
+import { board_to_spectrum } from '../engine/tetris.js'
 import { Board } from './Board.jsx'
 
 const LENGTH = 20

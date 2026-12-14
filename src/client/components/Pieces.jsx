@@ -1,7 +1,7 @@
 // src/client/components/Pieces.jsx
-import { useFlyd } from "../useFlyd.js";
+import { useFlyd } from "../hooks/useFlyd.js";
 import { SmallBoard } from "./SmallBoard.jsx";
-import { next_pieces$ } from "../streams.js";
+import { next_pieces$ } from "../state/streams.js";
 
 export const Pieces = () => {
   const pieces = useFlyd(next_pieces$);

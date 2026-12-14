@@ -73,7 +73,7 @@ describe('index', () => {
     })
 
     it('/api/players and /api/players/:name return saved results per player', async () => {
-      const file = path.join(process.cwd(), 'history.json')
+      const file = path.join(process.cwd(), 'data', 'history.json')
       const realExists = fs.existsSync
       const realRead = fs.readFileSync
       const games = [
@@ -95,7 +95,7 @@ describe('index', () => {
     })
 
     it('/api/history returns [] when there is no history file', async () => {
-      const file = path.join(process.cwd(), 'history.json')
+      const file = path.join(process.cwd(), 'data', 'history.json')
       const real = fs.existsSync
       vi.spyOn(fs, 'existsSync').mockImplementation((p) => (p === file ? false : real(p)))
       const url = await start()

@@ -1,22 +1,22 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Red tetris</title>
     <link rel="icon" href="/favicon.ico" />
-    <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
     <div id="root"></div>
     <audio id="bg-music" src="/tetris.mp3" autoplay loop muted></audio>
     <script>
-        document.addEventListener('click', () => {
-            const audio = document.getElementById('bg-music');
-            audio.muted = false;
-            audio.play().catch(e => console.log("Audio play failed:", e));
-        });
+      document.addEventListener("click", () => {
+        const audio = document.getElementById("bg-music");
+        audio.muted = false;
+        audio.play().catch((e) => console.log("Audio play failed:", e));
+      });
     </script>
-    <script type="module" src="/src/main.jsx"></script>
+    <script type="module" src="/src/client/main.jsx"></script>
   </body>
 </html>

@@ -28,3 +28,6 @@ dist-ssr
 *.sw?
 tmp
 /coverage
+
+# runtime data (game history)
+/data

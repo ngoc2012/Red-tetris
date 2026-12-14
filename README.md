@@ -25,13 +25,49 @@ npm test          # vitest + coverage (thresholds: 70% stmts/funcs/lines, 50% br
 npm run lint
 ```
 
-## Architecture
+## Development
 
-- `src/server` — OOP: `Player`, `Piece`, `Room` (game) classes; `socket.js`
-  handles the socket.io protocol; `index.js` serves `index.html` / bundle.
-- `src/client/utils/tetris.js` — **pure functions** for the board and pieces
-  (collision, rotation, drop, line clear, penalty lines, spectrum).
-- `src/client/utils/move_piece.js` — thin side-effect layer: reads the
-  Redux store / flyd streams, calls the pure functions, writes results back.
-- `src/client/components` — React function components (hooks), no `this`,
-  layout with CSS grid / flexbox only.
+```bash
+npm run server    # terminal 1: game server on :3004
+npm run dev       # terminal 2: Vite dev server on :5173 (proxies socket.io and /api to :3004)
+```
+
+Restart `npm run server` after changing anything in `src/server/`.
+
+## Project layout
+
+```
+src/
+├── common/              shared by client and server
+│   ├── constants.js     board size, keys, gravity table
+│   ├── enums.js         Status, Gamemode, Mode, PieceState
+│   ├── tetrominoes.js   the 7 pieces and their rotations
+│   └── scores.js        pure: per-player results from the history
+├── server/              Node + Express + socket.io (OOP)
+│   ├── index.js         HTTP server: static files, /api/*, SPA fallback
+│   ├── socket.js        socket.io protocol (join, start, spectrum, penalty…)
+│   ├── rooms.js         rooms/players registry, piece dealing, score saving
+│   ├── log.js
+│   └── models/          Player, Piece, Game (one room), GamePlayer
+└── client/              React + Redux + flyd (no `this`)
+    ├── main.jsx         entry point
+    ├── App.jsx          routes
+    ├── socket.js        socket.io client
+    ├── pages/           Lobby, Game, History, NotFound
+    ├── components/      Board, Grid, Square, Info, Pieces, Spectrums, Help…
+    ├── hooks/           useGameLoop, useGameConnect, useKeyboard, useOwner, useFlyd
+    ├── engine/          tetris.js (PURE heap/piece logic), move_piece.js
+    │                    (applies it to the store/streams), reset.js, gamepad.js
+    └── state/           Redux store, flyd streams
+public/                  style.css, sounds, favicon (served as-is)
+data/history.json        saved games (created at runtime, not committed)
+docs/en.subject.pdf
+params.js                server host/port
+vite.config.js           build, dev proxy and test (coverage) config
+```
+
+Tests sit next to the code they test (`*.test.js` / `*.test.jsx`).
+
+The heap and piece logic required to be pure lives in
+`src/client/engine/tetris.js`: every function takes the board / piece /
+position as arguments and returns a new value.

@@ -1,11 +1,11 @@
 import { useEffect } from "react";
-import { pos$, rot$, piece$ } from "../streams.js";
-import { board_to_spectrum } from "../utils/tetris.js";
+import { pos$, rot$, piece$ } from "../state/streams.js";
+import { board_to_spectrum } from "../engine/tetris.js";
 import { useSelector } from "react-redux";
 import socket from "../socket.js";
 import { Grid } from "./Grid.jsx";
-import { useFlyd } from "../useFlyd.js";
-import { useOwner } from "../useOwner.js";
+import { useFlyd } from "../hooks/useFlyd.js";
+import { useOwner } from "../hooks/useOwner.js";
 
 const overlay_for = (status, is_owner, owner_name) => {
   const next = is_owner

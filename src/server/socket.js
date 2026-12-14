@@ -1,12 +1,12 @@
-import { Player, check_name } from "./Player.js";
-import { Room } from "./Room.js";
+import { Player, check_name } from "./models/Player.js";
+import { Game } from "./models/Game.js";
 import { Status } from "../common/enums.js";
 import { loginfo } from "./log.js";
-import { players, rooms } from "./game.js";
-import { join_room, leave_room } from "./game.js";
-import { give_pieces } from "./game.js";
-import { save_score } from "./game.js";
-import { game_end } from "./game.js";
+import { players, rooms } from "./rooms.js";
+import { join_room, leave_room } from "./rooms.js";
+import { give_pieces } from "./rooms.js";
+import { save_score } from "./rooms.js";
+import { game_end } from "./rooms.js";
 
 const RESERVED_ROOMS = ["lobby"];
 
@@ -34,8 +34,8 @@ export function socket_init(io) {
     });
 
     socket.on("new_room", (callback = noop) => {
-      const room_id = Room.next_free_id(rooms);
-      rooms.set(room_id, new Room(io, socket.id, room_id));
+      const room_id = Game.next_free_id(rooms);
+      rooms.set(room_id, new Game(io, socket.id, room_id));
       callback({ success: true, room_id: room_id });
       io.to("lobby").emit("room_update");
     });
@@ -70,7 +70,7 @@ export function socket_init(io) {
       }
       if (name !== undefined) player.rename(name);
       if (!rooms.has(room_id)) {
-        rooms.set(room_id, new Room(io, socket.id, room_id));
+        rooms.set(room_id, new Game(io, socket.id, room_id));
       }
       const room = rooms.get(room_id);
       if (room.deleteTimeout) {

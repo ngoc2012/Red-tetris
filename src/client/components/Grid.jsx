@@ -1,7 +1,7 @@
 import React from "react";
 import { Square } from "./Square.jsx";
 import { WIDTH, LENGTH, BUFFER } from "../../common/constants.js";
-import { board_to_block, add_block_to_board, drop_pos } from "../utils/tetris.js";
+import { board_to_block, add_block_to_board, drop_pos } from "../engine/tetris.js";
 import { tetrominoes } from "../../common/tetrominoes.js";
 import { Gamemode } from "../../common/enums.js";
 
